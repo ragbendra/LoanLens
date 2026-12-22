@@ -57,6 +57,10 @@ class Component(StrEnum):
     PRINCIPAL = "PRINCIPAL"
     PENAL = "PENAL"
 
+    @property
+    def label(self) -> str:
+        return "Penalty" if self is Component.PENAL else self.value.title()
+
 
 @dataclass(frozen=True)
 class ProductRules:
@@ -116,3 +120,85 @@ class Ledger:
     allocations: tuple[Allocation, ...]
     penalties: tuple[Penalty, ...]
     advance: Decimal  # money received but not yet due
+
+
+class PostingType(StrEnum):
+    INTEREST_CHARGE = "INTEREST_CHARGE"
+    PENAL_CHARGE = "PENAL_CHARGE"
+    BOUNCE_FEE = "BOUNCE_FEE"
+    ALLOC_INTEREST = "ALLOC_INTEREST"
+    ALLOC_PRINCIPAL = "ALLOC_PRINCIPAL"
+    ALLOC_PENAL = "ALLOC_PENAL"
+    ALLOC_FEE = "ALLOC_FEE"
+    REVERSAL = "REVERSAL"
+
+
+@dataclass(frozen=True)
+class Posting:
+    """One line from the lender's system."""
+
+    ref: str
+    posting_date: date
+    type: PostingType
+    amount: Decimal
+    installment_no: int | None = None
+    payment_ref: str | None = None
+    reverses_ref: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.amount <= 0 or self.amount != round_money(self.amount):
+            raise ValueError("amount must be positive with at most 2 decimals")
+        if self.type is PostingType.REVERSAL:
+            if not self.reverses_ref:
+                raise ValueError("REVERSAL needs reverses_ref")
+        elif self.installment_no is None:
+            raise ValueError(f"{self.type} needs installment_no")
+
+
+class FindingCode(StrEnum):
+    PENAL_IN_GRACE = "PENAL_IN_GRACE"
+    MISSING_CHARGE = "MISSING_CHARGE"
+    INTEREST_MISMATCH = "INTEREST_MISMATCH"
+    PENAL_MISMATCH = "PENAL_MISMATCH"
+
+
+class Severity(StrEnum):
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+
+
+@dataclass(frozen=True)
+class Difference:
+    """Expected against billed for one installment and component."""
+
+    installment: Installment
+    component: Component
+    expected: Decimal
+    actual: Decimal
+
+    @property
+    def amount(self) -> Decimal:
+        """Positive when the lender charged too much."""
+        return self.actual - self.expected
+
+
+@dataclass(frozen=True)
+class Context:
+    """What a classifier may look at besides the difference itself."""
+
+    grace_days: int
+    counted_penalty_days: int
+    paid_on: date | None  # when principal and interest were fully paid
+
+
+@dataclass(frozen=True)
+class Finding:
+    code: FindingCode
+    severity: Severity
+    installment_no: int
+    component: Component
+    expected: Decimal
+    actual: Decimal
+    difference: Decimal
+    explanation: str
