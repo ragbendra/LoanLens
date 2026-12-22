@@ -1,0 +1,48 @@
+# Local development only. The fallback values below are not for deployment.
+services:
+  web:
+    build: .
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    environment:
+      SECRET_KEY: ${SECRET_KEY:-local-dev-only-key}
+      DEBUG: ${DEBUG:-1}
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      POSTGRES_HOST: db
+      POSTGRES_DB: loanlens
+      POSTGRES_USER: loanlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-loanlens}
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: loanlens
+      POSTGRES_USER: loanlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-loanlens}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loanlens -d loanlens"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

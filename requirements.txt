@@ -1,0 +1,4 @@
+Django==5.2.20
+gunicorn==27.0.1
+psycopg[binary]==3.3.10
+redis==8.2.1
