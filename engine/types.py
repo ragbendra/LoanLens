@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 
 from engine.money import round_money
 
@@ -44,3 +45,74 @@ class Installment:
 class Schedule:
     emi: Decimal
     installments: tuple[Installment, ...]
+
+
+class PaymentStatus(StrEnum):
+    SUCCESS = "SUCCESS"
+    BOUNCED = "BOUNCED"
+
+
+class Component(StrEnum):
+    INTEREST = "INTEREST"
+    PRINCIPAL = "PRINCIPAL"
+    PENAL = "PENAL"
+
+
+@dataclass(frozen=True)
+class ProductRules:
+    penal_rate: Decimal  # annual percent
+    grace_days: int
+
+    def __post_init__(self) -> None:
+        if self.penal_rate < 0 or self.grace_days < 0:
+            raise ValueError("penal_rate and grace_days cannot be negative")
+
+
+@dataclass(frozen=True)
+class Payment:
+    ref: str
+    value_date: date
+    amount: Decimal
+    status: PaymentStatus = PaymentStatus.SUCCESS
+
+    def __post_init__(self) -> None:
+        if self.amount <= 0 or self.amount != round_money(self.amount):
+            raise ValueError("amount must be positive with at most 2 decimals")
+
+
+@dataclass(frozen=True)
+class Allocation:
+    payment_ref: str
+    applied_on: date
+    installment_no: int
+    component: Component
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class PenaltySegment:
+    """A run of counted days during which the unpaid amount did not change."""
+
+    first_day: date
+    last_day: date
+    unpaid: Decimal
+
+    @property
+    def days(self) -> int:
+        return (self.last_day - self.first_day).days + 1
+
+
+@dataclass(frozen=True)
+class Penalty:
+    installment_no: int
+    amount: Decimal
+    segments: tuple[PenaltySegment, ...]
+
+
+@dataclass(frozen=True)
+class Ledger:
+    """What should have happened up to the as-of date."""
+
+    allocations: tuple[Allocation, ...]
+    penalties: tuple[Penalty, ...]
+    advance: Decimal  # money received but not yet due
