@@ -12,7 +12,7 @@ logs:
 	docker compose logs -f web
 
 test:
-	$(RUN) pytest -p no:cacheprovider
+	$(RUN) pytest -p no:cacheprovider --cov=engine --cov-branch --cov-report=term-missing --cov-fail-under=95
 
 lint:
 	$(RUN) ruff check .
