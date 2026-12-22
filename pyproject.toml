@@ -14,3 +14,11 @@ strict = true
 DJANGO_SETTINGS_MODULE = "config.settings"
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["apps", "config", "engine"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 95

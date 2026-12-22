@@ -40,4 +40,5 @@ jobs:
       - run: ruff format --check .
       - run: mypy
       - run: python manage.py makemigrations --check --dry-run
-      - run: pytest --cov=engine --cov-branch --cov-report=term-missing --cov-fail-under=95
+      - run: pytest --cov
+      - run: coverage report --include='engine/*' --fail-under=95
