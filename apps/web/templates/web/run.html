@@ -1,0 +1,11 @@
+{% extends "web/base.html" %}
+{% block title %}LoanLens: run {{ run.pk }}{% endblock %}
+{% block content %}
+{% if report %}
+  {% if run.failed_loans %}<p role="alert" class="rounded border border-over bg-over-soft px-4 py-3 text-on-over-soft">{{ run.failed_loans }} of {{ run.total_loans }} loans could not be audited. Totals exclude them.</p>{% endif %}
+  {% include "web/partials/results.html" %}
+{% else %}
+  <h1 tabindex="-1" class="text-[28px] font-semibold leading-8 tracking-tight">Run #{{ run.pk }}</h1>
+  {% include "web/partials/progress.html" %}
+{% endif %}
+{% endblock %}

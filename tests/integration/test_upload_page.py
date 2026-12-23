@@ -30,6 +30,22 @@ def form_data(*postings: str, payment: str = PAID_IN_GRACE, **extra: Any) -> dic
     }
 
 
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def audit(client: Client, django_capture_on_commit_callbacks):
+    """Upload, let the tasks run, and return the run page."""
+
+    def post(data: dict[str, Any]) -> Any:
+        with django_capture_on_commit_callbacks(execute=True):
+            response = client.post("/", data)
+        assert response.status_code == 302
+        return client.get(response["Location"])
+
+    return post
+
+
 def htmx_post(client: Client, data: dict[str, Any]) -> Any:
     return client.post("/", data, headers={"HX-Request": "true"})
 
@@ -44,8 +60,8 @@ def test_upload_page_offers_the_three_files(client: Client) -> None:
     assert 'value="1.00"' in page
 
 
-def test_a_planted_error_shows_on_screen(client: Client) -> None:
-    response = client.post("/", form_data(INTEREST, WRONG_PENALTY))
+def test_a_planted_error_shows_on_screen(audit) -> None:
+    response = audit(form_data(INTEREST, WRONG_PENALTY))
     page = response.content.decode()
     report = response.context["report"]
 
@@ -55,24 +71,41 @@ def test_a_planted_error_shows_on_screen(client: Client) -> None:
     assert "<!doctype html>" in page
 
 
-def test_over_and_under_are_shown_apart_never_netted(client: Client) -> None:
-    report = client.post("/", form_data(WRONG_PENALTY)).context["report"]
+def test_over_and_under_are_shown_apart_never_netted(audit) -> None:
+    report = audit(form_data(WRONG_PENALTY)).context["report"]
 
     assert (str(report.overcharged), str(report.undercharged)) == ("35.00", "2400.00")
     assert [str(row.finding.difference) for row in report.rows] == ["-2400.00", "35.00"]
 
 
-def test_a_clean_book_says_there_is_nothing_to_report(client: Client) -> None:
-    page = client.post("/", form_data(INTEREST)).content.decode()
+def test_a_clean_book_says_there_is_nothing_to_report(audit) -> None:
+    page = audit(form_data(INTEREST)).content.decode()
 
     assert "No differences above ₹1.00" in page
 
 
-def test_htmx_success_replaces_the_whole_content_area(client: Client) -> None:
+def test_htmx_success_sends_the_browser_to_the_run(client: Client) -> None:
     response = htmx_post(client, form_data(INTEREST, WRONG_PENALTY))
 
-    assert response["HX-Retarget"] == "#content"
-    assert "<!doctype html>" not in response.content.decode()
+    assert response.status_code == 204
+    assert response["HX-Redirect"].startswith("/runs/")
+
+
+def test_a_running_run_polls_until_it_is_final(client: Client) -> None:
+    location = client.post("/", form_data(INTEREST))["Location"]  # tasks are not delivered here
+
+    page = client.get(location).content.decode()
+    fragment = client.get(location, headers={"HX-Request": "true"})
+
+    assert 'hx-trigger="every 2s"' in page
+    assert "0 of 1 loans" in page
+    assert "HX-Refresh" not in fragment.headers
+
+
+def test_another_session_cannot_see_the_run(client: Client) -> None:
+    location = client.post("/", form_data(INTEREST))["Location"]
+
+    assert Client().get(location).status_code == 404
 
 
 def test_a_bad_row_is_named_and_nothing_is_processed(client: Client) -> None:

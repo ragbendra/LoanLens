@@ -1,0 +1,11 @@
+<div class="panel flex flex-col gap-3 p-4 sm:p-6" aria-live="polite"
+     {% if not run.finished %}hx-get="{% url 'run' run.pk %}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <p class="font-medium">{% if run.status == "RUNNING" %}Recomputing loans{% elif run.status == "READY" %}Waiting to start{% elif run.status == "FAILED" %}This run failed{% else %}Run {{ run.get_status_display|lower }}{% endif %}</p>
+    <span class="font-mono text-[13px]">{{ processed }} of {{ run.total_loans }} loans</span>
+  </div>
+  <progress class="h-2 w-full accent-accent" max="{{ run.total_loans }}" value="{{ processed }}">{{ processed }} of {{ run.total_loans }}</progress>
+  {% if run.failed_loans %}<p class="text-over"><span aria-hidden="true">!</span> {{ run.failed_loans }} loan{{ run.failed_loans|pluralize }} could not be audited.</p>{% endif %}
+  {% if run.status == "FAILED" %}<p class="text-muted">The workers stopped making progress and retries ran out. Upload the files again.</p>{% endif %}
+  <noscript><a class="text-accent underline" href="{% url 'run' run.pk %}">Refresh progress</a></noscript>
+</div>

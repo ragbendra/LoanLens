@@ -1,15 +1,12 @@
-"""Audits an accepted upload and totals the result. Over and under are never netted."""
+"""Totals a finished run. Over and under are never netted."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from apps.ingestion.book import LoanRecord
-from apps.web.products import PRODUCTS
-from engine.compare import audit_loan
+from apps.audits.models import AuditRun
+from apps.findings.models import Finding
 from engine.money import ZERO
-from engine.types import Finding
 
 
 @dataclass(frozen=True)
@@ -30,26 +27,16 @@ class Report:
     rows: tuple[FindingRow, ...]  # largest difference first
 
 
-def build_report(loans: Sequence[LoanRecord], as_of: date, tolerance: Decimal) -> Report:
-    rows: list[FindingRow] = []
-    for loan in loans:
-        audit = audit_loan(
-            loan.terms,
-            PRODUCTS[loan.product_code],
-            loan.payments,
-            loan.postings,
-            as_of,
-            tolerance,
-        )
-        rows += [FindingRow(loan.loan_id, f.code.label, f) for f in audit.findings]
-
+def build_report(run: AuditRun) -> Report:
+    findings = Finding.objects.filter(result__run=run).select_related("result__loan")
+    rows = [FindingRow(f.result.loan.loan_ref, f.get_code_display(), f) for f in findings]
     rows.sort(key=lambda r: (-abs(r.finding.difference), r.loan_id, r.finding.installment_no))
     # Allocation differences move money between buckets; they are not extra or missing charges.
-    differences = [r.finding.difference for r in rows if r.finding.payment_ref is None]
+    differences = [r.finding.difference for r in rows if not r.finding.payment_ref]
     return Report(
-        as_of=as_of,
-        tolerance=tolerance,
-        loans_checked=len(loans),
+        as_of=run.as_of,
+        tolerance=run.tolerance,
+        loans_checked=run.done_loans,
         loans_with_errors=len({r.loan_id for r in rows}),
         overcharged=sum((d for d in differences if d > 0), ZERO),
         undercharged=sum((-d for d in differences if d < 0), ZERO),
