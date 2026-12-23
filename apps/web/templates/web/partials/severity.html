@@ -1,0 +1,3 @@
+{% if severity == "HIGH" %}<span class="badge border-over bg-over-soft text-on-over-soft"><span aria-hidden="true">!</span> High</span>
+{% elif severity == "MEDIUM" %}<span class="badge border-under bg-under-soft text-on-under-soft"><span aria-hidden="true">–</span> Medium</span>
+{% else %}<span class="badge border-line bg-subtle text-muted"><span aria-hidden="true">↘</span> Low</span>{% endif %}

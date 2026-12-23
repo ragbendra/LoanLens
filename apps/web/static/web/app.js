@@ -34,12 +34,6 @@
       var dark = root.classList.toggle("dark");
       try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch (e) {}
     }
-    var toggle = event.target.closest("[data-toggle]");
-    if (toggle) {
-      var row = document.getElementById(toggle.dataset.toggle);
-      var closed = row.toggleAttribute("data-closed");
-      toggle.setAttribute("aria-expanded", String(!closed));
-    }
   });
 
   document.addEventListener("change", function (event) {
@@ -71,13 +65,34 @@
     });
   });
   document.addEventListener("htmx:afterSwap", function (event) {
-    if (event.detail.target.id === "content") {
-      window.scrollTo(0, 0);
-      var heading = document.querySelector("h1");
-      if (heading) heading.focus();
-    } else if (event.detail.target.id === "feedback") {
+    if (event.detail.target.id === "feedback") {
       event.detail.target.scrollIntoView({ block: "nearest" });
     }
+  });
+
+  // Finding drawer: opens when filled, closes with the button or Escape, gives focus back.
+  var opener = null;
+  function closeDrawer() {
+    var drawer = document.getElementById("drawer");
+    if (!drawer || drawer.hidden) return;
+    drawer.hidden = true;
+    drawer.replaceChildren();
+    if (opener && opener.isConnected) opener.focus();
+  }
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest('[hx-target="#drawer"]');
+    if (link && !link.closest("#drawer")) opener = link;
+    if (event.target.closest("[data-close]")) closeDrawer();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") closeDrawer();
+  });
+  document.addEventListener("htmx:afterSwap", function (event) {
+    var drawer = event.detail.target;
+    if (drawer.id !== "drawer") return;
+    drawer.hidden = false;
+    var heading = drawer.querySelector("h2");
+    if (heading) heading.focus();
   });
 
   refreshStart();

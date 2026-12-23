@@ -1,0 +1,6 @@
+{% extends "web/base.html" %}
+{% block title %}LoanLens: {{ finding.get_code_display }} on {{ loan.loan_ref }}{% endblock %}
+{% block content %}
+<a href="{% url 'loan' run.pk loan.loan_ref %}" class="text-xs font-medium text-accent">← Back to {{ loan.loan_ref }}</a>
+<div id="finding" class="panel max-w-3xl">{% include "web/partials/finding_panel.html" %}</div>
+{% endblock %}

@@ -39,7 +39,12 @@ TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "APP_DIRS": True,
-        "OPTIONS": {"context_processors": ["django.template.context_processors.request"]},
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "apps.web.views.site",
+            ]
+        },
     }
 ]
 
@@ -66,6 +71,10 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_BEAT_SCHEDULE = {
     "reap-stuck-runs": {"task": "apps.audits.tasks.reap_stuck_runs_task", "schedule": 60.0},
+    "delete-expired-workspaces": {
+        "task": "apps.audits.tasks.delete_expired_workspaces_task",
+        "schedule": 3600.0,
+    },
 }
 
 LOGGING = {
@@ -75,6 +84,8 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json"}},
     "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
 }
+
+REPO_URL = os.environ.get("REPO_URL", "")
 
 LANGUAGE_CODE = "en-in"
 TIME_ZONE = "UTC"

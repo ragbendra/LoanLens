@@ -1,11 +1,84 @@
 {% extends "web/base.html" %}
+{% load money %}
 {% block title %}LoanLens: run {{ run.pk }}{% endblock %}
 {% block content %}
-{% if report %}
-  {% if run.failed_loans %}<p role="alert" class="rounded border border-over bg-over-soft px-4 py-3 text-on-over-soft">{{ run.failed_loans }} of {{ run.total_loans }} loans could not be audited. Totals exclude them.</p>{% endif %}
-  {% include "web/partials/results.html" %}
-{% else %}
-  <h1 tabindex="-1" class="text-[28px] font-semibold leading-8 tracking-tight">Run #{{ run.pk }}</h1>
+<section class="flex flex-wrap items-end justify-between gap-4">
+  <div class="flex flex-col gap-1">
+    <p class="font-mono text-[13px] text-muted">As of {{ run.as_of|date_long }} · Tolerance {{ run.tolerance|inr }}</p>
+    <h1 tabindex="-1" class="title">Run #{{ run.pk }}</h1>
+  </div>
+  {% if report %}<a href="{% url 'export' run.pk %}" class="btn">Export CSV</a>{% endif %}
+</section>
+
+{% if not report %}
   {% include "web/partials/progress.html" %}
+{% else %}
+  {% if run.failed_loans %}
+  <div role="alert" class="rounded border border-over bg-over-soft px-4 py-3 text-on-over-soft">
+    <p class="font-medium"><span aria-hidden="true">!</span> {{ run.failed_loans }} of {{ run.total_loans }} loans could not be audited. Totals exclude them.</p>
+    <ul class="mt-1 font-mono text-[13px]">{% for r in failed %}<li><a class="underline" href="{% url 'loan' run.pk r.loan.loan_ref %}">{{ r.loan.loan_ref }}</a>: {{ r.error }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <dl class="panel grid grid-cols-2 gap-px overflow-hidden bg-line lg:grid-cols-4">
+    <div class="bg-surface p-4"><dt class="caption">Loans checked</dt><dd class="mt-1 font-mono text-2xl font-semibold">{{ report.loans_checked }}</dd></div>
+    <div class="bg-surface p-4"><dt class="caption">With errors</dt><dd class="mt-1 font-mono text-2xl font-semibold">{{ report.loans_with_errors }}</dd></div>
+    <div class="min-w-0 bg-surface p-4 text-over"><dt class="text-xs font-medium"><span aria-hidden="true">↑</span> Overcharged</dt><dd class="mt-1 break-words font-mono text-lg font-semibold sm:text-2xl">{{ report.overcharged|inr }}</dd></div>
+    <div class="min-w-0 bg-surface p-4 text-under"><dt class="text-xs font-medium"><span aria-hidden="true">↓</span> Undercharged</dt><dd class="mt-1 break-words font-mono text-lg font-semibold sm:text-2xl">{{ report.undercharged|inr }}</dd></div>
+  </dl>
+  {% if report.misallocated %}<p class="caption"><span aria-hidden="true">⇄</span> A further <span class="font-mono">{{ report.misallocated|inr }}</span> was applied to the wrong bucket. It is money moved, not billed, so it is in neither total.</p>{% endif %}
+
+  {% if not report.types %}
+  <section class="panel flex flex-col items-center gap-3 px-4 py-12 text-center">
+    <h2 class="text-lg font-semibold">No differences above {{ run.tolerance|inr }}</h2>
+    <p class="text-muted">Charges and allocations match the expected amounts.</p>
+  </section>
+  {% else %}
+  {% if report.strip %}
+  <section class="panel p-4 sm:p-6" aria-labelledby="strip">
+    <h2 id="strip" class="text-lg font-semibold">Variance strip</h2>
+    <p class="caption">One column per loan with a billing difference. Above the line is over, below is under. Select a column to open the loan.</p>
+    <div class="mt-4 flex gap-px overflow-x-auto">
+      {% for bar in report.strip %}
+      <a href="{% url 'loan' run.pk bar.loan_ref %}" class="flex h-32 min-w-[6px] max-w-[24px] flex-1 flex-col hover:bg-subtle"
+         title="{{ bar.loan_ref }}: over {{ bar.over|inr }}, under {{ bar.under|inr }}" aria-label="{{ bar.loan_ref }}: over {{ bar.over|inr }}, under {{ bar.under|inr }}">
+        <span class="flex h-1/2 items-end border-b border-line"><span class="w-full bg-over" style="height: {{ bar.over_percent }}%"></span></span>
+        <span class="flex h-1/2 items-start"><span class="w-full bg-under" style="height: {{ bar.under_percent }}%"></span></span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <section class="panel p-4 sm:p-6" aria-labelledby="by-count">
+      <h2 id="by-count" class="text-lg font-semibold">Findings by type</h2>
+      <p class="caption">{{ report.root_count }} root cause{{ report.root_count|pluralize }}{% if report.consequence_count %}, {{ report.consequence_count }} knock-on{% endif %}</p>
+      <ul class="mt-3 flex flex-col gap-2">{% for t in report.types %}
+        <li class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem] items-center gap-3"><span>{{ t.label }}</span><span class="h-2 bg-subtle" aria-hidden="true"><span class="block h-2 bg-accent" style="width: {{ t.count_percent }}%"></span></span><span class="text-right font-mono text-[13px]">{{ t.count }}</span></li>
+      {% endfor %}</ul>
+    </section>
+    <section class="panel p-4 sm:p-6" aria-labelledby="by-impact">
+      <h2 id="by-impact" class="text-lg font-semibold">Rupee impact by type</h2>
+      <p class="caption">Size of the difference, knock-ons included</p>
+      <ul class="mt-3 flex flex-col gap-2">{% for t in report.types %}
+        <li class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem] items-center gap-3"><span>{{ t.label }}</span><span class="h-2 bg-subtle" aria-hidden="true"><span class="block h-2 bg-over" style="width: {{ t.impact_percent }}%"></span></span><span class="text-right font-mono text-[13px]">{{ t.impact|inr }}</span></li>
+      {% endfor %}</ul>
+    </section>
+  </div>
+
+  <form method="get" action="{% url 'run' run.pk %}" class="panel flex flex-wrap items-end gap-4 p-4"
+        hx-get="{% url 'run' run.pk %}" hx-target="#findings" hx-swap="innerHTML" hx-push-url="true"
+        hx-trigger="change, submit, input changed delay:300ms from:#loan-search">
+    <label class="flex flex-col gap-1"><span class="caption">Type</span>
+      <select name="type" class="field"><option value="">All types</option>{% for t in report.types %}<option value="{{ t.code }}"{% if filters.code == t.code %} selected{% endif %}>{{ t.label }}</option>{% endfor %}</select></label>
+    <label class="flex flex-col gap-1"><span class="caption">Severity</span>
+      <select name="severity" class="field"><option value="">All severities</option>{% for s in severities %}<option value="{{ s }}"{% if filters.severity == s %} selected{% endif %}>{{ s|title }}</option>{% endfor %}</select></label>
+    <label class="flex flex-col gap-1 sm:ml-auto"><span class="caption">Search by loan ID</span>
+      <input type="search" id="loan-search" name="loan" value="{{ filters.loan }}" class="field"></label>
+    <noscript><button type="submit" class="btn">Apply</button></noscript>
+  </form>
+  <div id="findings" aria-live="polite">{% include "web/partials/findings_table.html" %}</div>
+  {% endif %}
 {% endif %}
 {% endblock %}

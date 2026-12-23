@@ -16,7 +16,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.coverage.run]
-source = ["apps", "config", "engine"]
+source = ["apps", "config", "datagen", "engine"]
 branch = true
 
 [tool.coverage.report]

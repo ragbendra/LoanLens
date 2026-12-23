@@ -39,7 +39,7 @@ def audit(client: Client, django_capture_on_commit_callbacks):
 
     def post(data: dict[str, Any]) -> Any:
         with django_capture_on_commit_callbacks(execute=True):
-            response = client.post("/", data)
+            response = client.post("/upload/", data)
         assert response.status_code == 302
         return client.get(response["Location"])
 
@@ -47,11 +47,11 @@ def audit(client: Client, django_capture_on_commit_callbacks):
 
 
 def htmx_post(client: Client, data: dict[str, Any]) -> Any:
-    return client.post("/", data, headers={"HX-Request": "true"})
+    return client.post("/upload/", data, headers={"HX-Request": "true"})
 
 
 def test_upload_page_offers_the_three_files(client: Client) -> None:
-    page = client.get("/").content.decode()
+    page = client.get("/upload/").content.decode()
 
     for name in ("loans.csv", "payments.csv", "postings.csv"):
         assert name in page
@@ -72,10 +72,11 @@ def test_a_planted_error_shows_on_screen(audit) -> None:
 
 
 def test_over_and_under_are_shown_apart_never_netted(audit) -> None:
-    report = audit(form_data(WRONG_PENALTY)).context["report"]
+    response = audit(form_data(WRONG_PENALTY))
+    report = response.context["report"]
 
     assert (str(report.overcharged), str(report.undercharged)) == ("35.00", "2400.00")
-    assert [str(row.finding.difference) for row in report.rows] == ["-2400.00", "35.00"]
+    assert [str(f.difference) for f in response.context["page"]] == ["-2400.00", "35.00"]
 
 
 def test_a_clean_book_says_there_is_nothing_to_report(audit) -> None:
@@ -92,7 +93,9 @@ def test_htmx_success_sends_the_browser_to_the_run(client: Client) -> None:
 
 
 def test_a_running_run_polls_until_it_is_final(client: Client) -> None:
-    location = client.post("/", form_data(INTEREST))["Location"]  # tasks are not delivered here
+    location = client.post("/upload/", form_data(INTEREST))[
+        "Location"
+    ]  # tasks are not delivered here
 
     page = client.get(location).content.decode()
     fragment = client.get(location, headers={"HX-Request": "true"})
@@ -103,7 +106,7 @@ def test_a_running_run_polls_until_it_is_final(client: Client) -> None:
 
 
 def test_another_session_cannot_see_the_run(client: Client) -> None:
-    location = client.post("/", form_data(INTEREST))["Location"]
+    location = client.post("/upload/", form_data(INTEREST))["Location"]
 
     assert Client().get(location).status_code == 404
 
@@ -111,7 +114,7 @@ def test_another_session_cannot_see_the_run(client: Client) -> None:
 def test_a_bad_row_is_named_and_nothing_is_processed(client: Client) -> None:
     bad = "P1,L1,2026-02-07,-5,SUCCESS"
 
-    response = client.post("/", form_data(INTEREST, payment=bad))
+    response = client.post("/upload/", form_data(INTEREST, payment=bad))
     page = response.content.decode()
 
     assert "report" not in response.context
@@ -131,7 +134,7 @@ def test_htmx_errors_update_the_file_badges_without_reloading(client: Client) ->
 
 
 def test_missing_files_are_asked_for_by_name(client: Client) -> None:
-    page = client.post("/", {"as_of": "2026-03-01", "tolerance": "1.00"}).content.decode()
+    page = client.post("/upload/", {"as_of": "2026-03-01", "tolerance": "1.00"}).content.decode()
 
     assert "Choose loans.csv." in page
     assert "Choose postings.csv." in page
@@ -139,7 +142,7 @@ def test_missing_files_are_asked_for_by_name(client: Client) -> None:
 
 @pytest.mark.parametrize("field", [{"tolerance": "-1"}, {"as_of": "not-a-date"}])
 def test_bad_settings_are_explained(client: Client, field: dict[str, str]) -> None:
-    response = client.post("/", form_data(INTEREST, **field))
+    response = client.post("/upload/", form_data(INTEREST, **field))
 
     assert response.context["form"].errors
     assert "report" not in response.context
@@ -148,7 +151,7 @@ def test_bad_settings_are_explained(client: Client, field: dict[str, str]) -> No
 def test_an_oversized_file_is_rejected(client: Client) -> None:
     big = SimpleUploadedFile("loans.csv", b"x" * (MAX_BYTES + 100))
 
-    page = client.post("/", form_data(INTEREST, loans=big)).content.decode()
+    page = client.post("/upload/", form_data(INTEREST, loans=big)).content.decode()
 
     assert "is larger than 2 MB" in page
 
@@ -156,8 +159,8 @@ def test_an_oversized_file_is_rejected(client: Client) -> None:
 def test_upload_without_a_csrf_token_is_refused() -> None:
     client = Client(enforce_csrf_checks=True)
 
-    assert client.post("/", form_data(INTEREST)).status_code == 403
+    assert client.post("/upload/", form_data(INTEREST)).status_code == 403
 
 
 def test_other_methods_are_refused(client: Client) -> None:
-    assert client.delete("/").status_code == 405
+    assert client.delete("/upload/").status_code == 405

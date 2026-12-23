@@ -16,3 +16,8 @@ def audit_loan_task(run_id: int, loan_id: int) -> None:
 @shared_task
 def reap_stuck_runs_task() -> int:
     return services.reap_stuck_runs()
+
+
+@shared_task
+def delete_expired_workspaces_task() -> int:
+    return services.delete_expired_workspaces()

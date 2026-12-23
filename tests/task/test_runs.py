@@ -179,3 +179,13 @@ def test_a_product_version_cannot_be_edited() -> None:
 
     with pytest.raises(ValueError):
         version.save()
+
+
+def test_expired_workspaces_are_deleted_with_their_runs() -> None:
+    run = ready_run(1)
+    keep = workspace("fresh")
+    type(keep).objects.filter(pk=run.workspace_id).update(expires_at=timezone.now())
+
+    assert services.delete_expired_workspaces() == 1
+    assert not AuditRun.objects.exists()
+    assert list(type(keep).objects.all()) == [keep]

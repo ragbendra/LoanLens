@@ -1,0 +1,27 @@
+{% extends "web/base.html" %}
+{% load money %}
+{% block title %}LoanLens: catch billing errors before your borrowers do{% endblock %}
+{% block content %}
+<section class="flex max-w-3xl flex-col gap-5">
+  <h1 class="title">Catch billing errors before your borrowers do.</h1>
+  <p class="text-base text-muted">LoanLens recomputes every loan and shows exactly where the numbers differ.</p>
+  <div class="flex flex-wrap items-center gap-4">
+    <form method="post" action="{% url 'sample' %}">{% csrf_token %}
+      <button type="submit" class="btn-primary">Try sample loan book</button>
+    </form>
+    <a href="{% url 'upload' %}" class="btn">Upload your own</a>
+  </div>
+  <p class="caption">No signup. 200 synthetic loans with planted errors. Data is deleted after 24 hours.</p>
+</section>
+
+<section class="panel max-w-3xl p-4 sm:p-6" aria-labelledby="preview">
+  <h2 id="preview" class="caption">One finding, computed by the engine</h2>
+  <p class="mt-1 text-lg font-semibold">{{ finding.code.label }}</p>
+  <dl class="mt-4 grid grid-cols-3 gap-4 border-y border-line py-3">
+    <div><dt class="caption">Expected</dt><dd class="font-mono text-lg">{{ finding.expected|inr }}</dd></div>
+    <div><dt class="caption">Billed</dt><dd class="font-mono text-lg">{{ finding.actual|inr }}</dd></div>
+    <div class="text-over"><dt class="text-xs font-medium"><span aria-hidden="true">↑</span> Overcharged</dt><dd class="font-mono text-lg">{{ finding.difference|inr }}</dd></div>
+  </dl>
+  <p class="mt-3">{{ finding.explanation }}</p>
+</section>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "web/base.html" %}
+{% block title %}LoanLens: method{% endblock %}
+{% block content %}
+<article class="flex max-w-2xl flex-col gap-6">
+  <h1 class="title">How the numbers are computed</h1>
+  <section class="flex flex-col gap-2"><h2 class="text-lg font-semibold">Schedule</h2>
+    <p>Fixed rate, reducing balance, monthly rest. Monthly rate r = annual rate ÷ 1200.</p>
+    <p class="panel p-3 font-mono text-[13px]">EMI = P × r × (1+r)ⁿ ÷ ((1+r)ⁿ − 1)</p>
+    <p>Interest each month is opening balance × r. The last installment repays whatever balance is left. Money is decimal, rounded half-up to 2 places.</p></section>
+  <section class="flex flex-col gap-2"><h2 class="text-lg font-semibold">Late penalty</h2>
+    <p>Charged on unpaid principal and interest only, never on penalties or fees. A day counts from due date + grace + 1 while money is still unpaid at the end of it. Days are summed and rounded once, on a 365-day year.</p>
+    <p class="caption">Default product: {{ rules.penal_rate }}% a year, {{ rules.grace_days }} days of grace. These are this product's choices, not regulation.</p></section>
+  <section class="flex flex-col gap-2"><h2 class="text-lg font-semibold">Payments and fees</h2>
+    <p>By default a payment clears interest then principal of each due installment, oldest first, then penalties, then bounce fees. Extra money waits for the next due date. Each bounced payment raises one fee.</p></section>
+  <section class="flex flex-col gap-2"><h2 class="text-lg font-semibold">Comparison</h2>
+    <p>Only installments due by the as-of date are compared. A difference at or below the tolerance is not a finding. Reversed postings drop out. Allocations are compared only when your file contains allocation lines for that loan.</p></section>
+  <section class="flex flex-col gap-2"><h2 class="text-lg font-semibold">What it cannot tell you</h2>
+    <ul class="list-disc pl-5">
+      <li>Errors smaller than the tolerance, such as many 360-day penalty differences.</li>
+      <li>Floating rates, prepayment, restructuring, moratoriums and tax are not modelled.</li>
+      <li>If your rules differ from the product entered here, correct billing will be reported as wrong.</li>
+      <li>It is not a compliance certification.</li>
+    </ul></section>
+</article>
+{% endblock %}

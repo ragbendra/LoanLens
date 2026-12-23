@@ -16,7 +16,7 @@ from kombu.exceptions import OperationalError as BrokerError
 
 from apps.audits import serialize
 from apps.audits.models import AuditRun, Loan, LoanResult, Payment, Posting, RunStatus
-from apps.audits.state import IllegalTransition, transition
+from apps.audits.state import transition
 from apps.findings.models import Finding
 from apps.ingestion.book import ValidationResult, validate_book
 from apps.products.models import ProductVersion, Workspace
@@ -279,4 +279,9 @@ def reap_stuck_runs() -> int:
     return reaped
 
 
-__all__ = ["IllegalTransition", "audit_one", "ingest", "inputs_of", "reap_stuck_runs", "start_run"]
+def delete_expired_workspaces() -> int:
+    """Removes each expired workspace with its products, runs and findings (PRD 13)."""
+    expired = Workspace.objects.filter(expires_at__lte=timezone.now())
+    count = expired.count()
+    expired.delete()
+    return count

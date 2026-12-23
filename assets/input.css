@@ -25,6 +25,9 @@
 
 @layer components {
   .panel { @apply rounded border border-line bg-surface; }
+  .btn { @apply inline-block rounded border border-line bg-surface px-4 py-2 text-[13px] font-medium hover:bg-subtle; }
+  .btn-primary { @apply inline-block rounded bg-accent px-4 py-2 text-[13px] font-medium text-on-accent; }
+  .title { @apply text-[28px] font-semibold leading-8 tracking-tight sm:text-4xl; }
   .field { @apply w-full rounded border-line bg-surface font-mono text-[13px] text-text focus:border-accent focus:ring-accent; }
   .caption { @apply text-xs font-medium text-muted; }
   .th { @apply px-3 py-2 text-xs font-medium text-muted; }
@@ -32,10 +35,6 @@
   .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-sm border px-2 py-1 text-xs font-medium; }
 }
 
-/* Explanations start closed only when the script that can open them is running. */
-.js [data-explanation][data-closed] { display: none; }
 /* No errors to show: leave no gap between steps 2 and 3. */
 #feedback:not(:has(*)) { display: none; }
 
-[data-toggle] { display: none; }
-.js [data-toggle] { display: inline-block; }

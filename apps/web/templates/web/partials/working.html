@@ -1,0 +1,24 @@
+{% load money %}
+<div class="grid gap-4 px-3 py-3 md:grid-cols-2">
+  <div class="flex min-w-0 flex-col gap-2 text-[13px]">
+    <h3 class="caption text-accent">Expected, with inputs and formula</h3>
+    <dl class="flex flex-col gap-1 break-words font-mono">
+      <div><dt class="inline text-muted">Interest</dt> <dd class="inline">= {{ r.opening|inr }} × {{ rate }}% ÷ 12 = {{ r.interest|inr }}</dd></div>
+      <div><dt class="inline text-muted">Principal</dt> <dd class="inline">= {% if r.last %}remaining balance {{ r.opening|inr }}{% else %}instalment {{ r.amount|inr }} − interest {{ r.interest|inr }}{% endif %} = {{ r.principal|inr }}</dd></div>
+      <div><dt class="inline text-muted">Closing</dt> <dd class="inline">= {{ r.opening|inr }} − {{ r.principal|inr }} = {{ r.closing|inr }}</dd></div>
+      <div><dt class="inline text-muted">Penalty</dt> <dd class="inline">= {% if r.segments %}({% for s in r.segments %}{% if not forloop.first %} + {% endif %}{{ s.unpaid|inr }} × {{ s.days }} d{% endfor %}) × {{ rules.penal_rate }}% ÷ 365 = {{ r.penalty|inr }}{% else %}{{ r.penalty|inr }}, no counted days (grace {{ rules.grace_days }}){% endif %}</dd></div>
+      {% for s in r.segments %}<div class="text-muted">· {{ s.first_day|date_long }} to {{ s.last_day|date_long }}: {{ s.unpaid|inr }} unpaid</div>{% endfor %}
+      {% for fee in r.fees %}<div><dt class="inline text-muted">Bounce fee</dt> <dd class="inline">{{ fee.amount|inr }} for {{ fee.payment_ref }} on {{ fee.raised_on|date_long }}</dd></div>{% endfor %}
+    </dl>
+    {% if r.allocations %}<h3 class="caption">Expected allocation</h3>
+    <ul class="font-mono">{% for a in r.allocations %}<li>{{ a.applied_on|date_long }} · {{ a.payment_ref }} → {{ a.component|title }} {{ a.amount|inr }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  <div class="min-w-0 text-[13px]">
+    <h3 class="caption">Lender's postings</h3>
+    <ul class="mt-1 break-words font-mono">
+      {% for line in r.lines %}
+      <li class="{% if line.reversed or line.posting.type == 'REVERSAL' %}text-muted{% endif %}">{% if line.reversed %}<s>{% endif %}{{ line.posting.date|date_long }} · {{ line.posting.type }} {{ line.posting.amount|inr }}{% if line.posting.payment_ref %} · {{ line.posting.payment_ref }}{% endif %}{% if line.reversed %}</s> (reversed){% endif %}</li>
+      {% empty %}<li class="text-muted">None for this installment.</li>{% endfor %}
+    </ul>
+  </div>
+</div>

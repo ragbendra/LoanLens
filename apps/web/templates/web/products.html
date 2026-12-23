@@ -1,0 +1,33 @@
+{% extends "web/base.html" %}
+{% load money %}
+{% block title %}LoanLens: loan products{% endblock %}
+{% block content %}
+<section class="flex flex-col gap-2"><h1 class="title">Loan products</h1>
+  <p class="max-w-2xl text-muted">Saving creates a new version. Existing runs keep the version they were computed with.</p></section>
+{% for product in products %}
+<section class="panel overflow-x-auto" aria-label="{{ product.code }}">
+  <h2 class="px-4 py-3 text-lg font-semibold"><span class="font-mono">{{ product.code }}</span> · {{ product.name }}</h2>
+  <table class="w-full min-w-[34rem] text-left">
+    <thead class="border-y border-line bg-subtle"><tr><th scope="col" class="th">Version</th><th scope="col" class="th">Penal rate</th><th scope="col" class="th">Grace days</th><th scope="col" class="th">Bounce fee</th><th scope="col" class="th">Allocation order</th></tr></thead>
+    <tbody class="divide-y divide-line font-mono text-[13px]">
+      {% for v in product.versions.all %}<tr><td class="td">v{{ v.version }}{% if forloop.first %} (current){% endif %}</td><td class="td">{{ v.penal_rate|floatformat:"-4" }}%</td><td class="td">{{ v.grace_days }}</td><td class="td">{{ v.bounce_fee|inr }}</td><td class="td">{{ v.allocation_order }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+<section class="panel max-w-2xl p-4 sm:p-6">
+  <h2 class="text-lg font-semibold">New version or product</h2>
+  <p class="caption">Use an existing code to add a version to it. The name of an existing product does not change.</p>
+  <form method="post" action="{% url 'products' %}" class="mt-4 grid gap-4 sm:grid-cols-2" novalidate>
+    {% csrf_token %}
+    {% for field in form %}
+    <label class="flex flex-col gap-1"><span class="caption">{{ field.label }}</span>
+      {% if field.name == "allocation_order" %}<select name="allocation_order" class="field">{% for value, label in field.field.choices %}<option value="{{ value }}"{% if field.value == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% else %}<input name="{{ field.html_name }}" value="{{ field.value|default_if_none:'' }}" class="field">{% endif %}
+      {% for error in field.errors %}<span class="text-over">{{ error }}</span>{% endfor %}
+    </label>
+    {% endfor %}
+    <div><button type="submit" class="btn-primary">Save version</button></div>
+  </form>
+</section>
+{% endblock %}

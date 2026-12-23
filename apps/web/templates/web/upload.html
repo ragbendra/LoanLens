@@ -17,19 +17,18 @@
 
   <section aria-labelledby="step-1" class="panel flex flex-col gap-4 p-4 sm:p-6">
     <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
-      <h2 id="step-1" class="text-lg font-semibold"><span class="mr-3 font-mono text-[13px] text-accent">Step 1</span>Loan product</h2>
-      <span class="caption">Sets the penalty rate and grace days</span>
+      <h2 id="step-1" class="text-lg font-semibold"><span class="mr-3 font-mono text-[13px] text-accent">Step 1</span>Loan products</h2>
+      <a href="{% url 'products' %}" class="text-xs font-medium text-accent underline underline-offset-4">Edit rules</a>
     </div>
-    <div class="flex flex-col gap-4 md:flex-row md:items-end md:gap-8">
-      <div class="flex flex-col gap-1 md:w-1/3">
-        <span class="caption">Product code used in loans.csv</span>
-        <span class="rounded border border-line px-3 py-2 font-mono text-[13px]">{{ product_code }} · {{ product_name }}</span>
-      </div>
-      <dl class="flex flex-wrap gap-6 md:pb-2">
-        <div class="flex items-baseline gap-2"><dt class="caption">Penal rate</dt><dd class="font-mono text-[15px]">{{ rules.penal_rate }}%</dd></div>
-        <div class="flex items-baseline gap-2"><dt class="caption">Grace period</dt><dd class="font-mono text-[15px]">{{ rules.grace_days }} days</dd></div>
-      </dl>
-    </div>
+    <p class="caption">Each loan's product_code in loans.csv must be one of these. The latest version applies.</p>
+    <ul class="divide-y divide-line">
+      {% for v in versions %}
+      <li class="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-2">
+        <span class="font-mono text-[13px]">{{ v.product.code }} · v{{ v.version }}</span>
+        <span class="caption">Penal {{ v.penal_rate|floatformat:"-4" }}% · Grace {{ v.grace_days }} days · Bounce fee {{ v.bounce_fee|inr }}</span>
+      </li>
+      {% endfor %}
+    </ul>
   </section>
 
   <section aria-labelledby="step-2" class="flex flex-col gap-4">

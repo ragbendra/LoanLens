@@ -1,0 +1,28 @@
+{% load money %}
+<div class="flex flex-col gap-5 p-4 sm:p-6">
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <p class="caption">{{ loan.loan_ref }} · Installment {{ finding.installment_no }} · {{ finding.component|title }}</p>
+      <h2 tabindex="-1" class="text-lg font-semibold">{{ finding.get_code_display }}</h2>
+    </div>
+    {% if in_drawer %}<button type="button" data-close class="btn">Close</button>{% endif %}
+  </div>
+  <p>{{ finding.explanation }}</p>
+  <dl class="grid grid-cols-3 gap-3 border-y border-line py-3">
+    <div><dt class="caption">Expected</dt><dd class="break-words font-mono">{{ finding.expected|inr }}</dd></div>
+    <div><dt class="caption">{% if finding.payment_ref %}Applied{% else %}Billed{% endif %}</dt><dd class="break-words font-mono">{{ finding.actual|inr }}</dd></div>
+    <div><dt class="caption">Difference</dt><dd>{% include "web/partials/diff.html" with f=finding %}</dd></div>
+  </dl>
+  {% if finding.parent_id %}<p class="caption">This follows from <a class="underline" href="{% url 'finding' finding.parent_id %}">an earlier error</a>. Fix that one first.</p>{% endif %}
+  {% if consequences %}<div><h3 class="caption text-over">Caused by this error</h3><ul class="text-[13px]">{% for c in consequences %}<li><a class="underline" href="{% url 'finding' c.pk %}">Installment {{ c.installment_no }} · {{ c.get_code_display }} · {{ c.difference|signed_inr }}</a></li>{% endfor %}</ul></div>{% endif %}
+  <div class="rounded border border-line">{% include "web/partials/working.html" with r=row %}</div>
+  <form method="post" action="{% url 'finding' finding.pk %}" hx-post="{% url 'finding' finding.pk %}" hx-target="{% if in_drawer %}#drawer{% else %}#finding{% endif %}" class="flex flex-col gap-3">
+    {% csrf_token %}
+    <label class="flex flex-col gap-1"><span class="caption">Note</span><textarea name="note" rows="3" maxlength="1000" class="field">{{ finding.note }}</textarea></label>
+    <fieldset class="flex flex-wrap gap-2"><legend class="caption mb-1">Review: currently {{ finding.get_review_status_display|lower }}</legend>
+      {% for value, label in statuses %}<button type="submit" name="status" value="{{ value }}" class="{% if finding.review_status == value %}btn-primary{% else %}btn{% endif %}" aria-pressed="{% if finding.review_status == value %}true{% else %}false{% endif %}">{{ label }}</button>{% endfor %}
+    </fieldset>
+    <p role="status" class="text-accent">{% if saved %}✓ Saved{% endif %}</p>
+    {% if error %}<p role="alert" class="text-over">{{ error }}</p>{% endif %}
+  </form>
+</div>

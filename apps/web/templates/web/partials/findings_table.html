@@ -1,0 +1,42 @@
+{% load money %}
+{% if not page.object_list %}
+<p class="panel px-4 py-8 text-center text-muted">No findings match these filters.</p>
+{% else %}
+<div class="panel relative overflow-x-auto">
+  <table class="w-full min-w-[46rem] text-left">
+    <thead class="border-b border-line bg-subtle">
+      <tr><th scope="col" class="th sticky left-0 bg-subtle">Loan</th><th scope="col" class="th">Type</th><th scope="col" class="th text-right">Expected</th><th scope="col" class="th text-right">Billed</th><th scope="col" class="th text-right">Difference</th><th scope="col" class="th">Severity</th><th scope="col" class="th">Review</th></tr>
+    </thead>
+    <tbody class="divide-y divide-line">
+      {% for f in page.object_list %}
+      <tr class="hover:bg-subtle">
+        <th scope="row" class="td sticky left-0 max-w-[11rem] break-words bg-surface font-mono text-[13px] font-medium"><a class="text-accent underline underline-offset-4" href="{% url 'loan' run.pk f.result.loan.loan_ref %}">{{ f.result.loan.loan_ref }}</a></th>
+        <td class="td"><a href="{% url 'finding' f.pk %}" hx-get="{% url 'finding' f.pk %}" hx-target="#drawer" hx-swap="innerHTML">{{ f.get_code_display }}</a>
+          <span class="block text-xs text-muted">Installment {{ f.installment_no }} · {{ f.component|title }}{% if f.payment_ref %} · {{ f.payment_ref }}{% endif %}</span></td>
+        <td class="td whitespace-nowrap text-right font-mono text-[13px]">{{ f.expected|inr }}</td>
+        <td class="td whitespace-nowrap text-right font-mono text-[13px]">{{ f.actual|inr }}</td>
+        <td class="td text-right text-[13px]">{% include "web/partials/diff.html" %}</td>
+        <td class="td">{% include "web/partials/severity.html" with severity=f.severity %}</td>
+        <td class="td text-xs">{{ f.get_review_status_display }}</td>
+      </tr>
+      {% with children=f.consequences.all %}{% if children %}
+      <tr><td colspan="7" class="bg-subtle px-3 py-2">
+        <details class="sticky left-3 max-w-[min(70ch,calc(100vw-4rem))]"><summary class="cursor-pointer text-xs font-medium text-over">{{ children|length }} knock-on difference{{ children|length|pluralize }} caused by this error</summary>
+          <ul class="mt-2 flex flex-col gap-1 border-l-2 border-over pl-3">{% for c in children %}
+            <li class="flex flex-wrap justify-between gap-2 text-[13px]"><a class="underline underline-offset-4" href="{% url 'finding' c.pk %}" hx-get="{% url 'finding' c.pk %}" hx-target="#drawer" hx-swap="innerHTML">Installment {{ c.installment_no }} · {{ c.component|title }} · {{ c.get_code_display }}</a>{% include "web/partials/diff.html" with f=c %}</li>
+          {% endfor %}</ul>
+        </details></td></tr>
+      {% endif %}{% endwith %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<nav aria-label="Pages" class="mt-3 flex flex-wrap items-center justify-between gap-3">
+  <span class="font-mono text-[13px] text-muted">{{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }} findings</span>
+  <span class="flex gap-2">
+    {% if page.has_previous %}<a class="btn" href="?{{ query }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+    <span class="px-2 py-2 font-mono text-[13px]">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn" href="?{{ query }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+  </span>
+</nav>
+{% endif %}

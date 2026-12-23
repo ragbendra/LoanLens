@@ -1,0 +1,75 @@
+{% extends "web/base.html" %}
+{% load money %}
+{% block title %}LoanLens: {{ loan.loan_ref }}{% endblock %}
+{% block content %}
+<section class="flex flex-col gap-3">
+  <a href="{% url 'run' run.pk %}" class="text-xs font-medium text-accent">← Back to run #{{ run.pk }}</a>
+  <h1 tabindex="-1" class="title break-words font-mono">{{ loan.loan_ref }} <span class="text-lg">{{ loan.principal|inr }}</span></h1>
+  <p class="flex flex-wrap gap-x-6 gap-y-1 text-muted">
+    <span>Rate <span class="font-mono text-text">{{ rate }}%</span></span>
+    <span>Tenure <span class="font-mono text-text">{{ loan.tenure_months }} months</span></span>
+    <span>Disbursed <span class="font-mono text-text">{{ loan.disbursement_date|date_long }}</span></span>
+    <span>First due <span class="font-mono text-text">{{ loan.first_due_date|date_long }}</span></span>
+    <span>Product <span class="font-mono text-text">{{ loan.product_version }}</span></span>
+  </p>
+</section>
+
+{% if result.state == "FAILED" %}
+<p role="alert" class="rounded border border-over bg-over-soft px-4 py-3 text-on-over-soft"><span aria-hidden="true">!</span> This loan could not be audited: {{ result.error }}</p>
+{% else %}
+<section class="panel p-4" aria-labelledby="timeline">
+  <h2 id="timeline" class="text-lg font-semibold">Installment timeline</h2>
+  <ol class="mt-3 flex gap-1 overflow-x-auto pb-2">
+    {% for r in rows %}
+    <li class="flex min-w-[5.5rem] flex-1 flex-col items-center gap-1 rounded-sm border px-1 py-2 text-center text-xs {% if r.status == 'error' %}border-over bg-over-soft text-on-over-soft{% elif r.status == 'upcoming' %}border-dashed border-line text-muted{% else %}border-line{% endif %}">
+      <a href="#inst-{{ r.number }}" class="font-mono font-medium">Inst {{ r.number }}</a>
+      <span class="font-mono">{{ r.due_date|date_short }}</span>
+      <span><span aria-hidden="true">{% if r.status == "error" %}▲{% elif r.status == "paid" %}●{% elif r.status == "part" %}◐{% else %}○{% endif %}</span> {{ r.status_label }}</span>
+      {% if r.fees %}<span class="text-over"><span aria-hidden="true">✕</span> Bounced</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<div class="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
+  <section class="flex min-w-0 flex-col gap-2" aria-labelledby="schedule">
+    <h2 id="schedule" class="text-lg font-semibold">Expected schedule and working</h2>
+    <p class="caption">Open a row to see the inputs, the formula and the lender's postings.</p>
+    <div class="panel divide-y divide-line">
+      {% for r in rows %}
+      <details id="inst-{{ r.number }}" {% if r.status == "error" %}open{% endif %}>
+        <summary class="flex cursor-pointer flex-wrap items-baseline justify-between gap-2 px-3 py-2 {% if r.status == 'error' %}bg-over-soft text-on-over-soft{% endif %}">
+          <span class="font-mono text-[13px]">#{{ r.number }} · {{ r.due_date|date_long }}</span>
+          <span class="font-mono text-[13px]">{{ r.amount|inr }}</span>
+          <span class="text-xs">{{ r.status_label }}</span>
+        </summary>
+        {% include "web/partials/working.html" %}
+      </details>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="flex min-w-0 flex-col gap-4">
+    <div class="panel p-4">
+      <h2 class="text-lg font-semibold">Findings on this loan</h2>
+      {% for f in findings %}
+      <a href="{% url 'finding' f.pk %}" hx-get="{% url 'finding' f.pk %}" hx-target="#drawer" hx-swap="innerHTML" class="mt-3 flex flex-col gap-1 border-t border-line pt-3 hover:bg-subtle">
+        <span class="flex justify-between gap-2"><span class="font-medium">{{ f.get_code_display }}{% if f.parent_id %} <span class="caption">(knock-on)</span>{% endif %}</span>{% include "web/partials/diff.html" %}</span>
+        <span class="caption">{{ f.explanation }}</span>
+      </a>
+      {% empty %}
+      <p class="mt-2 text-muted">No differences above {{ run.tolerance|inr }}.</p>
+      {% endfor %}
+    </div>
+    <div class="panel p-4">
+      <h2 class="text-lg font-semibold">Payments received</h2>
+      <ul class="mt-2 divide-y divide-line font-mono text-[13px]">
+        {% for p in payments %}
+        <li class="flex flex-wrap justify-between gap-2 py-1"><span>{{ p.value_date|date_long }} · {{ p.ref }}</span><span>{% if p.status == "BOUNCED" %}<span class="text-over">✕ Bounced</span> {% endif %}{{ p.amount|inr }}</span></li>
+        {% empty %}<li class="py-1 text-muted">No payments.</li>{% endfor %}
+      </ul>
+    </div>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

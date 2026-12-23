@@ -1,4 +1,4 @@
-<div class="panel flex flex-col gap-3 p-4 sm:p-6" aria-live="polite"
+<div id="progress" class="panel flex flex-col gap-3 p-4 sm:p-6" aria-live="polite"
      {% if not run.finished %}hx-get="{% url 'run' run.pk %}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   <div class="flex flex-wrap items-baseline justify-between gap-2">
     <p class="font-medium">{% if run.status == "RUNNING" %}Recomputing loans{% elif run.status == "READY" %}Waiting to start{% elif run.status == "FAILED" %}This run failed{% else %}Run {{ run.get_status_display|lower }}{% endif %}</p>
