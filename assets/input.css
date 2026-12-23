@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: #f7f7f4; --surface: #ffffff; --subtle: #f0f2ed; --text: #17201c; --muted: #5e6b65;
+    --line: #e2e4df; --accent: #0f6b50; --on-accent: #ffffff; --accent-soft: #d7f8e7;
+    --on-accent-soft: #002116; --over: #b42318; --over-soft: #ffedea; --on-over-soft: #410000;
+    --under: #9a6700; --under-soft: #ffeedb; --on-under-soft: #291800;
+    color-scheme: light;
+  }
+  :root.dark {
+    --bg: #101312; --surface: #181d1b; --subtle: #1e2421; --text: #e7ece9; --muted: #94a29b;
+    --line: #2b322f; --accent: #4cc29c; --on-accent: #002116; --accent-soft: #003828;
+    --on-accent-soft: #a1f3d0; --over: #ff8a7e; --over-soft: #581c18; --on-over-soft: #ffdad5;
+    --under: #e8b84a; --under-soft: #442b00; --on-under-soft: #ffddb1;
+    color-scheme: dark;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; }
+  }
+}
+
+@layer components {
+  .panel { @apply rounded border border-line bg-surface; }
+  .field { @apply w-full rounded border-line bg-surface font-mono text-[13px] text-text focus:border-accent focus:ring-accent; }
+  .caption { @apply text-xs font-medium text-muted; }
+  .th { @apply px-3 py-2 text-xs font-medium text-muted; }
+  .td { @apply px-3 py-2 align-top; }
+  .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-sm border px-2 py-1 text-xs font-medium; }
+}
+
+/* Explanations start closed only when the script that can open them is running. */
+.js [data-explanation][data-closed] { display: none; }
+/* No errors to show: leave no gap between steps 2 and 3. */
+#feedback:not(:has(*)) { display: none; }
+
+[data-toggle] { display: none; }
+.js [data-toggle] { display: inline-block; }

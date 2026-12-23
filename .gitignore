@@ -9,4 +9,5 @@ htmlcov/
 .ruff_cache/
 staticfiles/
 .hypothesis/
-.commit-msg
+node_modules/
+dist/

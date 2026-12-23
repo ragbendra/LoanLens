@@ -42,3 +42,9 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
       - run: pytest --cov
       - run: coverage report --include='engine/*' --fail-under=95
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build .

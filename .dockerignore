@@ -1,4 +1,6 @@
 .git
+assets/node_modules
+assets/dist
 .env
 .venv
 **/__pycache__

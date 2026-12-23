@@ -60,6 +60,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# CSS and htmx are built into the image (see Dockerfile), outside the mounted source folder.
+STATICFILES_DIRS = [path for path in [os.environ.get("ASSETS_DIR")] if path]
 
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
