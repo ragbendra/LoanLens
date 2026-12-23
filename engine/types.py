@@ -1,11 +1,12 @@
 """Plain dataclasses passed into and out of the engine."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from engine.money import round_money
+from engine.money import ZERO, round_money
 
 
 @dataclass(frozen=True)
@@ -56,20 +57,30 @@ class Component(StrEnum):
     INTEREST = "INTEREST"
     PRINCIPAL = "PRINCIPAL"
     PENAL = "PENAL"
+    FEE = "FEE"
 
     @property
     def label(self) -> str:
-        return "Penalty" if self is Component.PENAL else self.value.title()
+        return {"PENAL": "Penalty", "FEE": "Bounce fee"}.get(self.value, self.value.title())
+
+
+class AllocationOrder(StrEnum):
+    DUES_THEN_CHARGES = "DUES_THEN_CHARGES"
+    CHARGES_FIRST = "CHARGES_FIRST"
 
 
 @dataclass(frozen=True)
 class ProductRules:
     penal_rate: Decimal  # annual percent
     grace_days: int
+    bounce_fee: Decimal = ZERO
+    allocation_order: AllocationOrder = AllocationOrder.DUES_THEN_CHARGES
 
     def __post_init__(self) -> None:
         if self.penal_rate < 0 or self.grace_days < 0:
             raise ValueError("penal_rate and grace_days cannot be negative")
+        if self.bounce_fee < 0 or self.bounce_fee != round_money(self.bounce_fee):
+            raise ValueError("bounce_fee cannot be negative and has at most 2 decimals")
 
 
 @dataclass(frozen=True)
@@ -114,12 +125,23 @@ class Penalty:
 
 
 @dataclass(frozen=True)
+class Fee:
+    """One bounce fee. `payment_ref` is the bounced payment that caused it."""
+
+    payment_ref: str
+    raised_on: date
+    installment_no: int
+    amount: Decimal
+
+
+@dataclass(frozen=True)
 class Ledger:
     """What should have happened up to the as-of date."""
 
     allocations: tuple[Allocation, ...]
     penalties: tuple[Penalty, ...]
     advance: Decimal  # money received but not yet due
+    fees: tuple[Fee, ...] = ()
 
 
 class PostingType(StrEnum):
@@ -156,10 +178,36 @@ class Posting:
 
 
 class FindingCode(StrEnum):
-    PENAL_IN_GRACE = "PENAL_IN_GRACE"
-    MISSING_CHARGE = "MISSING_CHARGE"
+    """Declared in classification order (PRD 7.2)."""
+
+    DUPLICATE_CHARGE = "DUPLICATE_CHARGE"
+    RATE_MISMATCH = "RATE_MISMATCH"
     INTEREST_MISMATCH = "INTEREST_MISMATCH"
+    PENAL_IN_GRACE = "PENAL_IN_GRACE"
+    PENAL_ON_PENAL = "PENAL_ON_PENAL"
+    DAY_COUNT_MISMATCH = "DAY_COUNT_MISMATCH"
     PENAL_MISMATCH = "PENAL_MISMATCH"
+    MISALLOCATION = "MISALLOCATION"
+    MISSING_CHARGE = "MISSING_CHARGE"
+    UNEXPLAINED = "UNEXPLAINED"
+
+    @property
+    def label(self) -> str:
+        return _LABELS[self]
+
+
+_LABELS = {
+    FindingCode.DUPLICATE_CHARGE: "Duplicate charge",
+    FindingCode.RATE_MISMATCH: "Wrong interest rate",
+    FindingCode.INTEREST_MISMATCH: "Interest mismatch",
+    FindingCode.PENAL_IN_GRACE: "Penalty in grace period",
+    FindingCode.PENAL_ON_PENAL: "Penalty on charges",
+    FindingCode.DAY_COUNT_MISMATCH: "Day-count mismatch",
+    FindingCode.PENAL_MISMATCH: "Penalty mismatch",
+    FindingCode.MISALLOCATION: "Misallocation",
+    FindingCode.MISSING_CHARGE: "Missing charge",
+    FindingCode.UNEXPLAINED: "Unexplained",
+}
 
 
 class Severity(StrEnum):
@@ -170,16 +218,20 @@ class Severity(StrEnum):
 
 @dataclass(frozen=True)
 class Difference:
-    """Expected against billed for one installment and component."""
+    """Expected against billed for one installment and component.
+
+    `payment_ref` is set for allocation differences and None for charge differences.
+    """
 
     installment: Installment
     component: Component
     expected: Decimal
     actual: Decimal
+    payment_ref: str | None = None
 
     @property
     def amount(self) -> Decimal:
-        """Positive when the lender charged too much."""
+        """Positive when the lender charged (or applied) too much."""
         return self.actual - self.expected
 
 
@@ -187,9 +239,23 @@ class Difference:
 class Context:
     """What a classifier may look at besides the difference itself."""
 
-    grace_days: int
-    counted_penalty_days: int
-    paid_on: date | None  # when principal and interest were fully paid
+    terms: LoanTerms
+    rules: ProductRules
+    schedule: Schedule
+    ledger: Ledger
+    paid_on: date | None  # when principal and interest of this installment were fully paid
+    posted: tuple[Decimal, ...]  # live posting amounts behind `Difference.actual`
+    expected_postings: int
+    lender_interest: Mapping[int, Decimal]  # installment number to billed interest
+    penalty: Penalty | None
+
+    @property
+    def grace_days(self) -> int:
+        return self.rules.grace_days
+
+    @property
+    def counted_penalty_days(self) -> int:
+        return sum(s.days for s in self.penalty.segments) if self.penalty else 0
 
 
 @dataclass(frozen=True)
@@ -202,3 +268,9 @@ class Finding:
     actual: Decimal
     difference: Decimal
     explanation: str
+    payment_ref: str | None = None
+
+    @property
+    def key(self) -> str:
+        """Stable within one loan: identifies the unit that was compared (PRD 7.1)."""
+        return f"{self.payment_ref or ''}/{self.installment_no}/{self.component}"

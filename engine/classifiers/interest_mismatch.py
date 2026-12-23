@@ -1,12 +1,15 @@
 from engine.explain import format_inr
-from engine.types import Component, Context, Difference, FindingCode
+from engine.types import Component, Context, Difference, FindingCode, Severity
 
 
 class InterestMismatch:
+    """Over-billed interest that no single rate explains. Short interest is a missing charge."""
+
     code = FindingCode.INTEREST_MISMATCH
+    minimum_severity = Severity.LOW
 
     def matches(self, diff: Difference, context: Context) -> bool:
-        return diff.component is Component.INTEREST
+        return diff.component is Component.INTEREST and diff.payment_ref is None and diff.amount > 0
 
     def explain(self, diff: Difference, context: Context) -> str:
         return (

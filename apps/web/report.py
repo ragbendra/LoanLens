@@ -9,14 +9,7 @@ from apps.ingestion.book import LoanRecord
 from apps.web.products import PRODUCTS
 from engine.compare import audit_loan
 from engine.money import ZERO
-from engine.types import Finding, FindingCode
-
-LABELS = {
-    FindingCode.PENAL_IN_GRACE: "Penalty in grace period",
-    FindingCode.MISSING_CHARGE: "Missing charge",
-    FindingCode.INTEREST_MISMATCH: "Interest mismatch",
-    FindingCode.PENAL_MISMATCH: "Penalty mismatch",
-}
+from engine.types import Finding
 
 
 @dataclass(frozen=True)
@@ -48,10 +41,11 @@ def build_report(loans: Sequence[LoanRecord], as_of: date, tolerance: Decimal) -
             as_of,
             tolerance,
         )
-        rows += [FindingRow(loan.loan_id, LABELS[f.code], f) for f in audit.findings]
+        rows += [FindingRow(loan.loan_id, f.code.label, f) for f in audit.findings]
 
     rows.sort(key=lambda r: (-abs(r.finding.difference), r.loan_id, r.finding.installment_no))
-    differences = [r.finding.difference for r in rows]
+    # Allocation differences move money between buckets; they are not extra or missing charges.
+    differences = [r.finding.difference for r in rows if r.finding.payment_ref is None]
     return Report(
         as_of=as_of,
         tolerance=tolerance,

@@ -18,9 +18,14 @@ def penalty_segment(
     return PenaltySegment(first_day, end - timedelta(days=1), unpaid)
 
 
-def penalty_amount(segments: Sequence[PenaltySegment], penal_rate: Decimal) -> Decimal:
-    """Rounded once, on the running total, so part payments cannot drift by paise."""
+def penalty_amount(
+    segments: Sequence[PenaltySegment], penal_rate: Decimal, year_days: int = 365
+) -> Decimal:
+    """Rounded once, on the running total, so part payments cannot drift by paise.
+
+    The product uses a 365-day year, leap years included. Other values exist only so
+    that a lender's wrong basis can be reproduced.
+    """
     with localcontext(Context(prec=28)):
         unpaid_days = sum((s.unpaid * s.days for s in segments), ZERO)
-        # Annual percent over a 365-day year, leap years included.
-        return round_money(unpaid_days * penal_rate / 36500)
+        return round_money(unpaid_days * penal_rate / (100 * year_days))

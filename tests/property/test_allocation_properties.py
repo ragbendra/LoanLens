@@ -9,11 +9,25 @@ from hypothesis import strategies as st
 
 from engine.allocation import allocate
 from engine.schedule import build_schedule
-from engine.types import Component, LoanTerms, Payment, ProductRules
+from engine.types import (
+    AllocationOrder,
+    Component,
+    LoanTerms,
+    Payment,
+    PaymentStatus,
+    ProductRules,
+)
 
 START = date(2026, 1, 5)
 AS_OF = date(2028, 6, 30)
 RULES = ProductRules(penal_rate=Decimal("24"), grace_days=3)
+all_rules = st.builds(
+    ProductRules,
+    st.just(Decimal("24")),
+    st.just(3),
+    st.sampled_from([Decimal("0"), Decimal("500.00")]),
+    st.sampled_from(AllocationOrder),
+)
 
 
 def money(low: str, high: str) -> st.SearchStrategy[Decimal]:
@@ -24,21 +38,28 @@ loans = st.builds(
     LoanTerms, money("100", "500000"), money("0", "60"), st.integers(1, 24), st.just(START)
 )
 dates = st.integers(-30, 900).map(lambda offset: START + timedelta(days=offset))
-payment_lists = st.lists(st.tuples(dates, money("0.01", "100000")), max_size=12).map(
-    lambda rows: [Payment(f"P{i:02}", on, amount) for i, (on, amount) in enumerate(rows)]
+payment_lists = st.lists(
+    st.tuples(dates, money("0.01", "100000"), st.sampled_from(PaymentStatus)), max_size=12
+).map(
+    lambda rows: [
+        Payment(f"P{i:02}", on, amount, status) for i, (on, amount, status) in enumerate(rows)
+    ]
 )
 
 
 @settings(deadline=None)
-@given(loans, payment_lists)
+@given(loans, payment_lists, all_rules)
 def test_money_is_conserved_and_nothing_is_overpaid(
-    terms: LoanTerms, payments: list[Payment]
+    terms: LoanTerms, payments: list[Payment], rules: ProductRules
 ) -> None:
     schedule = build_schedule(terms)
-    ledger = allocate(schedule, payments, RULES, AS_OF)
+    ledger = allocate(schedule, payments, rules, AS_OF)
 
     allocated = sum((a.amount for a in ledger.allocations), Decimal(0))
-    received = sum((p.amount for p in payments if p.value_date <= AS_OF), Decimal(0))
+    received = sum(
+        (p.amount for p in payments if p.value_date <= AS_OF and p.status is PaymentStatus.SUCCESS),
+        Decimal(0),
+    )
     assert allocated + ledger.advance == received
 
     paid: defaultdict[tuple[int, Component], Decimal] = defaultdict(Decimal)
@@ -48,6 +69,9 @@ def test_money_is_conserved_and_nothing_is_overpaid(
         assert paid[item.number, Component.INTEREST] <= item.interest
         assert paid[item.number, Component.PRINCIPAL] <= item.principal
         assert paid[item.number, Component.PENAL] <= penalty.amount
+    for item in schedule.installments:
+        raised = sum((f.amount for f in ledger.fees if f.installment_no == item.number), Decimal(0))
+        assert paid[item.number, Component.FEE] <= raised
 
 
 @settings(deadline=None)

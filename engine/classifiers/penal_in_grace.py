@@ -1,15 +1,17 @@
 from engine.explain import format_date, format_inr
-from engine.types import Component, Context, Difference, FindingCode
+from engine.types import Component, Context, Difference, FindingCode, Severity
 
 
 class PenalInGrace:
     """A penalty was billed although not a single day counted."""
 
     code = FindingCode.PENAL_IN_GRACE
+    minimum_severity = Severity.LOW
 
     def matches(self, diff: Difference, context: Context) -> bool:
         return (
             diff.component is Component.PENAL
+            and diff.payment_ref is None
             and diff.expected == 0
             and context.counted_penalty_days == 0
         )

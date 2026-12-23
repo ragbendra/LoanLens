@@ -18,6 +18,7 @@ from engine.types import (
     Ledger,
     LoanTerms,
     Payment,
+    PaymentStatus,
     Posting,
     PostingType,
     ProductRules,
@@ -29,7 +30,15 @@ DEFAULT_TOLERANCE = Decimal("1.00")
 CHARGE_TYPES = {
     Component.INTEREST: PostingType.INTEREST_CHARGE,
     Component.PENAL: PostingType.PENAL_CHARGE,
+    Component.FEE: PostingType.BOUNCE_FEE,
 }
+ALLOCATION_TYPES = {
+    PostingType.ALLOC_INTEREST: Component.INTEREST,
+    PostingType.ALLOC_PRINCIPAL: Component.PRINCIPAL,
+    PostingType.ALLOC_PENAL: Component.PENAL,
+    PostingType.ALLOC_FEE: Component.FEE,
+}
+_SEVERITY_RANK = (Severity.LOW, Severity.MEDIUM, Severity.HIGH)
 
 
 @dataclass(frozen=True)
@@ -47,9 +56,10 @@ def audit_loan(
     as_of: date,
     tolerance: Decimal = DEFAULT_TOLERANCE,
 ) -> LoanAudit:
+    payments = tuple(payments)
     schedule = build_schedule(terms)
     ledger = allocate(schedule, payments, rules, as_of)
-    findings = compare_charges(schedule, ledger, rules, postings, as_of, tolerance)
+    findings = compare(terms, rules, schedule, ledger, payments, postings, as_of, tolerance)
     return LoanAudit(schedule, ledger, findings)
 
 
@@ -61,60 +71,127 @@ def live_postings(postings: Sequence[Posting]) -> list[Posting]:
     ]
 
 
-def compare_charges(
+def compare(
+    terms: LoanTerms,
+    rules: ProductRules,
     schedule: Schedule,
     ledger: Ledger,
-    rules: ProductRules,
+    payments: Sequence[Payment],
     postings: Sequence[Posting],
     as_of: date,
     tolerance: Decimal = DEFAULT_TOLERANCE,
 ) -> tuple[Finding, ...]:
+    """Charges first, then allocations. Only installments due by `as_of` (PRD 6.6)."""
     if tolerance < 0:
         raise ValueError("tolerance cannot be negative")
 
-    billed: defaultdict[tuple[int | None, PostingType], Decimal] = defaultdict(lambda: ZERO)
-    for posting in live_postings(postings):
-        # A penalty billed after as-of covers days this audit does not look at.
-        if posting.type is PostingType.PENAL_CHARGE and posting.posting_date > as_of:
+    live = live_postings(postings)
+    due = {i.number: i for i in schedule.installments if i.due_date <= as_of}
+    billed: defaultdict[tuple[int | None, PostingType], list[Decimal]] = defaultdict(list)
+    for posting in live:
+        # A penalty or fee billed after as-of belongs to days this audit does not look at.
+        later = posting.posting_date > as_of
+        if later and posting.type in (PostingType.PENAL_CHARGE, PostingType.BOUNCE_FEE):
             continue
-        billed[posting.installment_no, posting.type] += posting.amount
+        billed[posting.installment_no, posting.type].append(posting.amount)
 
+    lender_interest = {
+        number: sum(billed[number, PostingType.INTEREST_CHARGE], ZERO)
+        for number in due
+        if billed.get((number, PostingType.INTEREST_CHARGE))
+    }
     penalties = {p.installment_no: p for p in ledger.penalties}
-    findings = []
-    for installment in schedule.installments:
-        if installment.due_date > as_of:
-            continue
-        penalty = penalties[installment.number]
+
+    def classify(diff: Difference, posted: tuple[Decimal, ...], expected_count: int) -> Finding:
+        number = diff.installment.number
         context = Context(
-            grace_days=rules.grace_days,
-            counted_penalty_days=sum(s.days for s in penalty.segments),
-            paid_on=_paid_on(ledger, installment.number, installment.amount),
+            terms=terms,
+            rules=rules,
+            schedule=schedule,
+            ledger=ledger,
+            paid_on=_paid_on(ledger, number, diff.installment.amount),
+            posted=posted,
+            expected_postings=expected_count,
+            lender_interest=lender_interest,
+            penalty=penalties.get(number),
         )
-        expected = {Component.INTEREST: installment.interest, Component.PENAL: penalty.amount}
+        classifier = next(c for c in CLASSIFIERS if c.matches(diff, context))
+        return Finding(
+            code=classifier.code,
+            severity=max(
+                severity_of(diff.amount), classifier.minimum_severity, key=_SEVERITY_RANK.index
+            ),
+            installment_no=number,
+            component=diff.component,
+            expected=diff.expected,
+            actual=diff.actual,
+            difference=diff.amount,
+            explanation=classifier.explain(diff, context),
+            payment_ref=diff.payment_ref,
+        )
+
+    findings = []
+    for number, installment in due.items():
+        fees = [f for f in ledger.fees if f.installment_no == number]
+        penalty = penalties[number].amount
+        # component to (expected amount, expected number of postings)
+        expected = {
+            Component.INTEREST: (installment.interest, int(installment.interest > 0)),
+            Component.PENAL: (penalty, int(penalty > 0)),
+            Component.FEE: (sum((f.amount for f in fees), ZERO), len(fees)),
+        }
         for component, posting_type in CHARGE_TYPES.items():
-            diff = Difference(
-                installment,
-                component,
-                expected[component],
-                billed[installment.number, posting_type],
-            )
+            amount, count = expected[component]
+            posted = tuple(billed.get((number, posting_type), ()))
+            diff = Difference(installment, component, amount, sum(posted, ZERO))
             if abs(diff.amount) > tolerance:
-                findings.append(_classify(diff, context))
+                findings.append(classify(diff, posted, count))
+
+    for diff, posted in _allocation_differences(schedule, ledger, payments, live, as_of):
+        if abs(diff.amount) > tolerance:
+            findings.append(classify(diff, posted, 0))
     return tuple(findings)
 
 
-def _classify(diff: Difference, context: Context) -> Finding:
-    classifier = next(c for c in CLASSIFIERS if c.matches(diff, context))
-    return Finding(
-        code=classifier.code,
-        severity=severity_of(diff.amount),
-        installment_no=diff.installment.number,
-        component=diff.component,
-        expected=diff.expected,
-        actual=diff.actual,
-        difference=diff.amount,
-        explanation=classifier.explain(diff, context),
-    )
+def _allocation_differences(
+    schedule: Schedule,
+    ledger: Ledger,
+    payments: Sequence[Payment],
+    live: Sequence[Posting],
+    as_of: date,
+) -> list[tuple[Difference, tuple[Decimal, ...]]]:
+    """Compared only when the lender exported allocation lines for this loan at all.
+
+    A postings file with charges only would otherwise flag every payment.
+    """
+    lines = [p for p in live if p.type in ALLOCATION_TYPES]
+    if not lines:
+        return []
+    received = {
+        p.ref for p in payments if p.status is PaymentStatus.SUCCESS and p.value_date <= as_of
+    }
+    due = {i.number: i for i in schedule.installments if i.due_date <= as_of}
+
+    Key = tuple[str, int, Component]
+    expected: defaultdict[Key, Decimal] = defaultdict(lambda: ZERO)
+    for a in ledger.allocations:
+        expected[a.payment_ref, a.installment_no, a.component] += a.amount
+    actual: defaultdict[Key, list[Decimal]] = defaultdict(list)
+    for p in lines:
+        if p.payment_ref in received and p.installment_no is not None:
+            actual[p.payment_ref, p.installment_no, ALLOCATION_TYPES[p.type]].append(p.amount)
+
+    result = []
+    for key in sorted(expected.keys() | actual.keys()):
+        ref, number, component = key
+        if number not in due:
+            continue
+        posted = tuple(actual.get(key, ()))
+        diff = Difference(
+            due[number], component, expected.get(key, ZERO), sum(posted, ZERO), payment_ref=ref
+        )
+        result.append((diff, posted))
+    return result
 
 
 def severity_of(difference: Decimal) -> Severity:
@@ -130,7 +207,8 @@ def _paid_on(ledger: Ledger, installment_no: int, owed: Decimal) -> date | None:
     dues = [
         a
         for a in ledger.allocations
-        if a.installment_no == installment_no and a.component is not Component.PENAL
+        if a.installment_no == installment_no
+        and a.component in (Component.INTEREST, Component.PRINCIPAL)
     ]
     if sum((a.amount for a in dues), ZERO) < owed:
         return None

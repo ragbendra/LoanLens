@@ -6,4 +6,4 @@ from engine.types import ProductRules
 
 DEFAULT_CODE = "PL-24"
 DEFAULT_NAME = "Personal term loan"
-PRODUCTS = {DEFAULT_CODE: ProductRules(penal_rate=Decimal("24"), grace_days=3)}
+PRODUCTS = {DEFAULT_CODE: ProductRules(Decimal("24"), 3, bounce_fee=Decimal("500.00"))}

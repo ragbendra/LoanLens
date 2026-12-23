@@ -124,3 +124,40 @@ def test_bad_payment_amounts_are_rejected(amount: str) -> None:
 def test_negative_rules_are_rejected(rate: str, grace: int) -> None:
     with pytest.raises(ValueError):
         ProductRules(Decimal(rate), grace)
+
+
+def test_bounce_fee_goes_to_the_oldest_unpaid_installment_else_the_next_due() -> None:
+    terms = LoanTerms(Decimal("3000.00"), Decimal("0"), 3, jan(5))
+    rules = ProductRules(Decimal("0"), 3, bounce_fee=Decimal("10.00"))
+    payments = [
+        pay("B0", jan(2), "1.00", PaymentStatus.BOUNCED),  # nothing due yet: next is 1
+        pay("B1", jan(20), "1.00", PaymentStatus.BOUNCED),  # 1 is unpaid: 1
+        pay("P1", jan(21), "1000.00"),
+        pay("B2", jan(22), "1.00", PaymentStatus.BOUNCED),  # 1 is paid: next is 2
+        pay("B3", date(2026, 4, 1), "1.00", PaymentStatus.BOUNCED),  # 2 and 3 unpaid: 2
+    ]
+
+    ledger = allocate(build_schedule(terms), payments, rules, date(2026, 4, 1))
+
+    assert [f.installment_no for f in ledger.fees] == [1, 1, 2, 2]
+
+
+def test_forced_lines_wait_for_their_installment_and_the_rest_follows_the_order() -> None:
+    terms = LoanTerms(Decimal("3000.00"), Decimal("0"), 3, jan(5))
+    forced = {"P1": [(2, Component.PRINCIPAL, Decimal("300.00"))]}
+
+    ledger = allocate(
+        build_schedule(terms), [pay("P1", jan(5), "1500.00")], RULES, date(2026, 2, 5), forced
+    )
+
+    assert [(a.applied_on, a.installment_no, a.amount) for a in ledger.allocations] == [
+        (date(2026, 2, 5), 2, Decimal("300.00")),
+        (date(2026, 2, 5), 1, Decimal("1000.00")),
+        (date(2026, 2, 5), 2, Decimal("200.00")),
+    ]
+
+
+@pytest.mark.parametrize("fee", ["-1", "1.001"])
+def test_bad_bounce_fee_is_rejected(fee: str) -> None:
+    with pytest.raises(ValueError):
+        ProductRules(Decimal("1"), 0, bounce_fee=Decimal(fee))
