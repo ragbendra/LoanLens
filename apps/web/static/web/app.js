@@ -1,0 +1,84 @@
+// Small enhancements only: the upload form also works without this file.
+(function () {
+  "use strict";
+  var root = document.documentElement;
+
+  function inputs() {
+    return Array.from(document.querySelectorAll("input[type=file]"));
+  }
+
+  function refreshStart() {
+    var start = document.getElementById("start");
+    if (!start) return;
+    var missing = inputs()
+      .filter(function (input) { return !input.files.length; })
+      .map(function (input) { return input.closest("[data-slot]").dataset.slot; });
+    start.disabled = missing.length > 0;
+    document.getElementById("hint").textContent = missing.length
+      ? "Choose " + missing.join(", ") + " to start."
+      : "";
+  }
+
+  function showSelection(input) {
+    var slot = input.closest("[data-slot]");
+    var name = input.files.length ? input.files[0].name : "Drag and drop CSV";
+    slot.querySelector("[data-filename]").textContent = name;
+    var status = slot.querySelector("[id^=status-]");
+    status.className = "badge border-line bg-subtle text-text";
+    status.textContent = input.files.length ? "Selected" : "Empty";
+    refreshStart();
+  }
+
+  document.addEventListener("click", function (event) {
+    if (event.target.closest("#theme-toggle")) {
+      var dark = root.classList.toggle("dark");
+      try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch (e) {}
+    }
+    var toggle = event.target.closest("[data-toggle]");
+    if (toggle) {
+      var row = document.getElementById(toggle.dataset.toggle);
+      var closed = row.toggleAttribute("data-closed");
+      toggle.setAttribute("aria-expanded", String(!closed));
+    }
+  });
+
+  document.addEventListener("change", function (event) {
+    if (event.target.type === "file") showSelection(event.target);
+  });
+
+  ["dragover", "drop"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var slot = event.target.closest && event.target.closest("[data-slot]");
+      if (!slot) return;
+      event.preventDefault();
+      if (type !== "drop" || !event.dataTransfer.files.length) return;
+      var one = new DataTransfer();
+      one.items.add(event.dataTransfer.files[0]);
+      var input = slot.querySelector("input[type=file]");
+      input.files = one.files;
+      showSelection(input);
+    });
+  });
+
+  document.addEventListener("htmx:beforeRequest", function () {
+    var error = document.getElementById("request-error");
+    if (error) error.hidden = true;
+  });
+  ["htmx:sendError", "htmx:responseError"].forEach(function (type) {
+    document.addEventListener(type, function () {
+      var error = document.getElementById("request-error");
+      if (error) error.hidden = false;
+    });
+  });
+  document.addEventListener("htmx:afterSwap", function (event) {
+    if (event.detail.target.id === "content") {
+      window.scrollTo(0, 0);
+      var heading = document.querySelector("h1");
+      if (heading) heading.focus();
+    } else if (event.detail.target.id === "feedback") {
+      event.detail.target.scrollIntoView({ block: "nearest" });
+    }
+  });
+
+  refreshStart();
+})();

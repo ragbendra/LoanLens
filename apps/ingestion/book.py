@@ -52,6 +52,7 @@ class ValidationResult:
     loans: tuple[LoanRecord, ...]  # empty whenever there is any error
     errors: tuple[RowError, ...]
     error_count: int
+    row_counts: dict[str, int]
 
     @property
     def ok(self) -> bool:
@@ -72,15 +73,14 @@ def validate_book(
     # Every ID that appears, so a bad loan row does not also flag all its payments as unknown.
     known_ids = {row.values["loan_id"] for row in loan_rows}
     loans = _read_loans(loan_rows, product_codes)
-    payments = _read_payments(
-        read_rows(PAYMENTS, payments_csv, PAYMENT_COLUMNS, errors), loans, known_ids
-    )
-    _read_postings(
-        read_rows(POSTINGS, postings_csv, POSTING_COLUMNS, errors), loans, known_ids, payments
-    )
+    payment_rows = read_rows(PAYMENTS, payments_csv, PAYMENT_COLUMNS, errors)
+    payments = _read_payments(payment_rows, loans, known_ids)
+    posting_rows = read_rows(POSTINGS, postings_csv, POSTING_COLUMNS, errors)
+    _read_postings(posting_rows, loans, known_ids, payments)
+    counts = {LOANS: len(loan_rows), PAYMENTS: len(payment_rows), POSTINGS: len(posting_rows)}
 
     accepted = () if errors.total else tuple(loans.values())
-    return ValidationResult(accepted, tuple(errors.items), errors.total)
+    return ValidationResult(accepted, tuple(errors.items), errors.total, counts)
 
 
 def _unique(row: Row, column: str, seen: set[str]) -> str | None:

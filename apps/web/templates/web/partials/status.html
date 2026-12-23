@@ -1,0 +1,6 @@
+<span id="status-{{ slot.key }}" role="status" {% if oob %}hx-swap-oob="true"{% endif %}
+      class="badge {% if slot.errors %}border-over bg-over-soft text-on-over-soft{% elif slot.rows != None %}border-accent bg-accent-soft text-on-accent-soft{% else %}border-line bg-subtle text-muted{% endif %}">
+  {% if slot.errors %}<span aria-hidden="true">!</span> Has errors ({{ slot.errors }})
+  {% elif slot.rows != None %}<span aria-hidden="true">✓</span> Checked · {{ slot.rows }} row{{ slot.rows|pluralize }}
+  {% else %}<span aria-hidden="true">○</span> Empty{% endif %}
+</span>

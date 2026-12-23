@@ -1,0 +1,41 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}LoanLens{% endblock %}</title>
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("theme"); } catch (e) {}
+      var dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.classList.add("js");
+      document.documentElement.classList.toggle("dark", dark);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+  <script src="{% static 'htmx.min.js' %}" defer></script>
+  <script src="{% static 'web/app.js' %}" defer></script>
+</head>
+<body class="flex min-h-screen flex-col bg-bg font-sans text-sm text-text antialiased">
+  <header class="border-b border-line bg-surface">
+    <div class="mx-auto flex h-12 max-w-7xl items-center justify-between gap-4 px-4 sm:px-8">
+      <a href="{% url 'upload' %}" class="flex items-center gap-2 text-lg font-semibold tracking-tight">
+        <span class="h-4 w-2 rounded-sm bg-accent" aria-hidden="true"></span>LoanLens
+      </a>
+      <button type="button" id="theme-toggle" class="panel px-3 py-1 text-xs font-medium text-muted hover:text-text">Switch theme</button>
+    </div>
+  </header>
+  <main id="content" class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-8 px-4 py-8 sm:px-8 sm:py-12">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="border-t border-line">
+    <div class="mx-auto flex max-w-7xl flex-wrap justify-between gap-2 px-4 py-6 text-xs text-muted sm:px-8">
+      <p>LoanLens is a portfolio project for loan-book QA demonstration, not a compliance certification.</p>
+      <span class="font-mono">Synthetic data · Actual/365</span>
+    </div>
+  </footer>
+</body>
+</html>

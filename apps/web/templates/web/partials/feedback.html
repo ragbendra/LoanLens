@@ -1,0 +1,29 @@
+{% if form.errors %}
+<ul role="alert" class="rounded border border-over bg-over-soft px-4 py-3 text-on-over-soft">
+  {% for field in form %}{% for error in field.errors %}<li>{% if field.field.widget.input_type != "file" %}{{ field.label }}: {% endif %}{{ error }}</li>{% endfor %}{% endfor %}
+</ul>
+{% endif %}
+{% if result and not result.ok %}
+<div class="flex flex-col gap-3">
+  <div role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded border border-over bg-over-soft px-4 py-3 text-on-over-soft">
+    <span class="font-medium">The upload was rejected. Nothing was processed.</span>
+    <span class="font-mono text-[13px]">{{ result.error_count }} error{{ result.error_count|pluralize }} found{% if result.error_count > result.errors|length %}, first {{ result.errors|length }} shown{% endif %}</span>
+  </div>
+  <div class="panel max-h-96 overflow-auto">
+    <table class="w-full text-left">
+      <thead class="sticky top-0 border-b border-line bg-subtle"><tr><th scope="col" class="th hidden sm:table-cell">File</th><th scope="col" class="th">Row</th><th scope="col" class="th">Column</th><th scope="col" class="th">Reason</th></tr></thead>
+      <tbody class="divide-y divide-line">
+        {% for error in result.errors %}
+        <tr>
+          <td class="td hidden font-mono text-[13px] sm:table-cell">{{ error.file }}</td>
+          <td class="td font-mono text-[13px]">{{ error.row|default_if_none:"File" }}</td>
+          <td class="td font-mono text-[13px] text-over">{{ error.column|default_if_none:"All" }}</td>
+          <td class="td break-words">{{ error.reason }}<span class="block font-mono text-xs text-muted sm:hidden">{{ error.file }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% if oob %}{% for slot in slots %}{% include "web/partials/status.html" %}{% endfor %}{% endif %}
