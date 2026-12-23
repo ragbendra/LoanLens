@@ -2,44 +2,53 @@
 
 A QA tool for lenders. It recomputes a loan book, compares the result with what the lender’s system billed, and explains each difference.
 
-**Status:** early build. Milestones M0 (project setup) and M1 (first demo) are in place. This is a learning and portfolio project, not a compliance-certified product. **Use synthetic data only.**
+**Status:** in development. This is a learning and portfolio project, not a compliance-certified product. **Use synthetic data only.**
 
 ## What works today
 
-**Calculation engine** (pure Python, no Django imports)
+### Calculation engine (pure Python, no Django imports)
 - Fixed-rate, reducing-balance EMI schedule. The last installment closes the loan at exactly 0.00.
-- Payment allocation: dues oldest first (interest, then principal), then penalties. Excess is held as an advance.
+- Payment allocation in two orders: dues then charges, or charges first. Excess is held as an advance.
 - Late penalty on unpaid principal and interest, after a grace period, on a 365-day year.
+- One bounce fee for each bounced payment.
 - All money is `Decimal`, rounded half-up.
 
-**Findings** for interest and late-penalty charges
+### Findings
+Interest, penalty and bounce-fee charges are compared, and so are allocations when the postings file has allocation lines for the loan.
 
 | Finding | Meaning |
 |---|---|
+| Duplicate charge | The same charge was posted more often than expected |
+| Wrong interest rate | One other rate reproduces the billed interest |
+| Interest mismatch | Any other excess interest |
 | Penalty in grace period | A penalty was billed although no day counted |
+| Penalty on charges | The penalty base wrongly included charges |
+| Day-count mismatch | The penalty follows a different day count |
+| Penalty mismatch | Any other excess penalty |
+| Misallocation | A payment was applied to the wrong dues |
 | Missing charge | The lender billed nothing, or too little |
-| Interest mismatch | Billed interest is higher than the schedule |
-| Penalty mismatch | Any other penalty difference |
+| Unexplained | A difference no other rule accounts for |
 
-Each finding shows expected, billed, difference, severity (High from ₹500, Medium from ₹50, otherwise Low) and a plain-English explanation.
+Each finding shows expected, billed, difference, severity and a plain-English explanation.
 
-**CSV upload**
-- Three files: loans, payments and postings.
-- All-or-nothing validation that reports file, row, column and reason.
-- Limits: 2 MB per file, 500 loans, 20,000 rows.
-- Reversed postings are left out of the comparison.
-- Uploads are audited within the request and not stored.
+### Audit runs
+- One Celery task per loan, with Redis as the broker.
+- A task delivered twice still gives one result per loan.
+- One failing loan is recorded and does not stop the run.
+- Stuck runs are re-dispatched, and marked failed after three attempts.
+- Run progress is shown on screen while loans are processed.
 
-**Web page**
-- Upload form with a selectable as-of date and tolerance (default ₹1.00).
-- Results with overcharged and undercharged totals, never netted.
-- Built with Django templates, HTMX and Tailwind.
+### Web app
+- **Sample book:** 200 generated loans with planted errors, audited in one click.
+- **Upload:** three CSV files with all-or-nothing validation that reports file, row, column and reason. Limits: 2 MB per file, 500 loans, 20,000 rows.
+- **Dashboard:** overcharged, undercharged and misallocated totals, a breakdown by finding type, and filters.
+- **Loan and finding views:** the schedule and the working behind each difference.
+- **Review:** mark a finding confirmed, false positive or explained, and add a note.
+- **Export:** findings as CSV, protected against spreadsheet formula injection.
+- **Loan products:** versioned rules (penal rate, grace days, bounce fee, allocation order). Old runs keep their version.
+- **Method page:** how the numbers are computed and what the tool cannot tell you.
 
-**Engineering**
-- Docker Compose (web, PostgreSQL, Redis) and a Makefile.
-- GitHub Actions: lint, format, type check, migrations check, tests, engine coverage gate (95%) and image build.
-- pytest unit, golden, integration and Hypothesis property tests, plus a test that keeps Django out of the engine.
-- `/healthz` checks the database and Redis.
+There are no accounts. Each browser session gets its own workspace for 24 hours, after which it is deleted with its data. Uploaded files are not kept; the parsed rows are.
 
 ## Run it
 
@@ -51,7 +60,7 @@ cd LoanLens
 make up        # or: docker compose up --build -d --wait
 ```
 
-Open http://localhost:8000. Stop with `make down`. The default settings are for local development only.
+Open http://localhost:8000 and try the sample book. Stop with `make down`. Compose starts the web app, a worker, the scheduler, PostgreSQL and Redis. The default settings are for local development only.
 
 | Command | Does |
 |---|---|
@@ -60,7 +69,7 @@ Open http://localhost:8000. Stop with `make down`. The default settings are for 
 | `make typecheck` | mypy |
 | `make check` | All checks |
 
-## Try it
+## Try your own files
 
 Save these three files, upload them and set the as-of date to `2026-02-28`.
 
@@ -83,37 +92,43 @@ T001,L001,2026-02-05,INTEREST_CHARGE,1,2400.00,,
 T002,L001,2026-02-07,PENAL_CHARGE,1,35.00,,
 ```
 
-Expected result: one **Penalty in grace period** finding, overcharged by ₹35.00.
+Expected result: one **Penalty in grace period** finding, overcharged by ₹35.00. The built-in product `PL-24` has a 24% penal rate, 3 grace days and a ₹500 bounce fee.
 
-The one built-in product is `PL-24`: 24% penal rate and 3 grace days.
+## Generate test data
+
+```bash
+python -m datagen --loans 200 --seed 42 --error-rate 0.3 --out sample
+```
+
+This writes the three CSV files and `ground_truth.csv`, which lists the planted errors.
 
 ## Project layout
 
 ```
 engine/          calculation and classification, pure Python
 apps/ingestion/  CSV reading and validation
-apps/web/        views, forms, report, templates
-config/          Django settings
-assets/          Tailwind and HTMX build
-tests/           unit, golden, property, integration
+apps/audits/     runs, loans and Celery tasks
+apps/findings/   findings, review, summary and export
+apps/products/   workspaces and versioned loan rules
+apps/web/        views and templates
+datagen/         synthetic loan books with planted errors
+config/          Django and Celery settings
+tests/           unit, golden, property, task, integration
 ```
 
 ## Current limitations
 
-- Only interest and penalty charges are compared. Allocation and bounce-fee postings are validated but not yet compared.
-- Bounce fees are not calculated.
-- Nothing is saved to the database yet. PostgreSQL and Redis are set up for later milestones.
-- There is no sample-data button and no live demo.
+- Knock-on errors are not yet linked to their root cause, so each is listed separately.
+- Detection accuracy has not been measured against the generator’s ground truth.
+- There is no REST API.
+- Floating rates, prepayment, restructuring, moratoriums and tax are not modelled.
+- There is no live demo yet.
 
 ## Roadmap
 
-| Milestone | Scope |
-|---|---|
-| M2 | Bounce fees, full allocation checks, remaining classifiers |
-| M3 | Celery workers, run states, idempotency, stuck-run recovery |
-| M4 | Dashboard and loan timeline |
-| M5 | Data generator, accuracy evaluation, root-cause linking |
-| M6 | REST API, security hardening, deployment |
+- Root-cause linking and accuracy evaluation
+- REST API and security hardening
+- Deployment
 
 ## License
 
