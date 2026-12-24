@@ -1,0 +1,52 @@
+{% extends "web/base.html" %}
+{% block title %}LoanLens: accuracy{% endblock %}
+{% block content %}
+<section class="flex flex-col gap-2 border-b border-line pb-6">
+  <p class="caption">Evaluation benchmark</p>
+  <h1 class="title">Accuracy</h1>
+  <p class="max-w-xl text-muted">Measured on synthetic loan books with planted billing errors: {{ r.seeds|length }} books of {{ r.loans_per_book }} loans each.</p>
+</section>
+
+<div class="rounded border border-under border-l-4 bg-under-soft px-4 py-3 text-on-under-soft">
+  <p class="text-xs font-semibold"><span aria-hidden="true">⚠</span> Important limitation</p>
+  <p>The test data and the auditor share assumptions, so these scores partly show the code agrees with itself.</p>
+</div>
+
+<dl class="panel grid grid-cols-2 gap-px overflow-hidden bg-line lg:grid-cols-4">
+  <div class="bg-surface p-4"><dt class="caption">Recall</dt><dd class="my-1 font-mono text-2xl font-semibold">{{ r.recall }}%</dd><dd class="caption">Planted errors found</dd></div>
+  <div class="bg-surface p-4"><dt class="caption">Precision</dt><dd class="my-1 font-mono text-2xl font-semibold">{{ r.precision }}%</dd><dd class="caption">Root findings that were real errors</dd></div>
+  <div class="bg-surface p-4"><dt class="caption">Classification accuracy</dt><dd class="my-1 font-mono text-2xl font-semibold">{{ r.classification }}%</dd><dd class="caption">Found errors with the right label</dd></div>
+  <div class="bg-surface p-4"><dt class="caption">Clean-book false alarms</dt><dd class="my-1 font-mono text-2xl font-semibold">{{ r.clean_false_alarms }}</dd><dd class="caption">Findings on error-free books</dd></div>
+</dl>
+
+<section class="flex flex-col gap-3">
+  <h2 class="text-lg font-semibold">Results by error type</h2>
+  <div class="panel relative overflow-x-auto">
+    <table class="w-full min-w-[34rem] text-left">
+      <thead class="border-b border-line bg-subtle"><tr><th scope="col" class="th sticky left-0 bg-subtle">Error type</th><th scope="col" class="th text-right">Planted</th><th scope="col" class="th text-right">Found</th><th scope="col" class="th text-right">Missed</th><th scope="col" class="th text-right">Correctly labelled</th></tr></thead>
+      <tbody class="divide-y divide-line">
+        {% for t in r.types %}
+        <tr><th scope="row" class="td sticky left-0 bg-surface font-normal">{{ t.label }}</th><td class="td text-right font-mono">{{ t.planted }}</td><td class="td text-right font-mono">{{ t.found }}</td><td class="td text-right font-mono">{{ t.missed }}</td><td class="td text-right font-mono">{{ t.labelled }}</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="border-t border-line bg-subtle font-semibold">
+        <tr><th scope="row" class="td sticky left-0 bg-subtle">Total</th><td class="td text-right font-mono">{{ r.total.planted }}</td><td class="td text-right font-mono">{{ r.total.found }}</td><td class="td text-right font-mono">{{ r.total.missed }}</td><td class="td text-right font-mono">{{ r.total.labelled }}</td></tr>
+      </tfoot>
+    </table>
+  </div>
+</section>
+
+<section class="flex flex-col gap-3">
+  <h2 class="text-lg font-semibold">Missed or mislabelled cases</h2>
+  {% if r.missed %}
+  <div class="panel overflow-x-auto">
+    <table class="w-full text-left">
+      <thead class="border-b border-line bg-subtle"><tr><th scope="col" class="th">Case</th><th scope="col" class="th">Planted error</th><th scope="col" class="th">Reason</th></tr></thead>
+      <tbody class="divide-y divide-line">
+        {% for m in r.missed %}<tr><td class="td font-mono text-[13px]">{{ m.case }}</td><td class="td">{{ m.planted }}</td><td class="td text-muted">{{ m.reason }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="text-muted">No planted error was missed or mislabelled.</p>{% endif %}
+</section>
+{% endblock %}

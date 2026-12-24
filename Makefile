@@ -1,4 +1,4 @@
-.PHONY: up down logs test lint typecheck migrations-check check
+.PHONY: up down logs test lint typecheck migrations-check check evaluate
 
 RUN = docker compose run --rm --build web
 
@@ -25,3 +25,6 @@ migrations-check:
 	$(RUN) python manage.py makemigrations --check --dry-run
 
 check: lint typecheck migrations-check test
+
+evaluate:
+	$(RUN) python -m datagen.evaluate

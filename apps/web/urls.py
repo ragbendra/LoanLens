@@ -12,5 +12,6 @@ urlpatterns = [
     path("findings/<int:finding_id>/", views.finding_detail, name="finding"),
     path("products/", views.product_list, name="products"),
     path("method/", views.method, name="method"),
+    path("accuracy/", views.accuracy, name="accuracy"),
     path("healthz", views.healthz, name="healthz"),
 ]

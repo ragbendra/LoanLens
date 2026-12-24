@@ -1,0 +1,161 @@
+{
+  "seeds": [
+    42,
+    1,
+    7
+  ],
+  "loans_per_book": 200,
+  "recall": "92.8",
+  "precision": "100.0",
+  "classification": "97.0",
+  "clean_false_alarms": 0,
+  "types": [
+    {
+      "label": "Duplicate charge",
+      "planted": 10,
+      "found": 10,
+      "labelled": 10,
+      "missed": 0
+    },
+    {
+      "label": "Wrong interest rate",
+      "planted": 43,
+      "found": 43,
+      "labelled": 43,
+      "missed": 0
+    },
+    {
+      "label": "Penalty in grace period",
+      "planted": 20,
+      "found": 20,
+      "labelled": 20,
+      "missed": 0
+    },
+    {
+      "label": "Penalty on charges",
+      "planted": 20,
+      "found": 13,
+      "labelled": 9,
+      "missed": 7
+    },
+    {
+      "label": "Day-count mismatch",
+      "planted": 23,
+      "found": 17,
+      "labelled": 17,
+      "missed": 6
+    },
+    {
+      "label": "Misallocation",
+      "planted": 21,
+      "found": 21,
+      "labelled": 21,
+      "missed": 0
+    },
+    {
+      "label": "Missing charge",
+      "planted": 43,
+      "found": 43,
+      "labelled": 42,
+      "missed": 0
+    }
+  ],
+  "total": {
+    "planted": 180,
+    "found": 167,
+    "labelled": 162,
+    "missed": 13
+  },
+  "missed": [
+    {
+      "case": "LN-0191, seed 42",
+      "planted": "Penalty on charges",
+      "reason": "The difference, ₹0.32, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0139, seed 42",
+      "planted": "Penalty on charges",
+      "reason": "The difference, ₹0.07, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0118, seed 42",
+      "planted": "Penalty on charges",
+      "reason": "The difference, ₹0.80, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0145, seed 42",
+      "planted": "Day-count mismatch",
+      "reason": "The difference, ₹0.45, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0132, seed 1",
+      "planted": "Penalty on charges",
+      "reason": "The difference, ₹0.84, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0102, seed 1",
+      "planted": "Penalty on charges",
+      "reason": "Reported as penalty mismatch."
+    },
+    {
+      "case": "LN-0013, seed 1",
+      "planted": "Penalty on charges",
+      "reason": "The difference, ₹0.03, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0178, seed 1",
+      "planted": "Day-count mismatch",
+      "reason": "The difference, ₹0.36, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0159, seed 1",
+      "planted": "Missing charge",
+      "reason": "Reported as wrong interest rate."
+    },
+    {
+      "case": "LN-0043, seed 1",
+      "planted": "Day-count mismatch",
+      "reason": "The difference, ₹0.20, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0005, seed 7",
+      "planted": "Penalty on charges",
+      "reason": "The difference, ₹0.14, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0117, seed 7",
+      "planted": "Penalty on charges",
+      "reason": "Reported as penalty mismatch."
+    },
+    {
+      "case": "LN-0155, seed 7",
+      "planted": "Penalty on charges",
+      "reason": "Reported as penalty mismatch."
+    },
+    {
+      "case": "LN-0031, seed 7",
+      "planted": "Penalty on charges",
+      "reason": "Reported as penalty mismatch."
+    },
+    {
+      "case": "LN-0194, seed 7",
+      "planted": "Day-count mismatch",
+      "reason": "The difference, ₹0.57, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0098, seed 7",
+      "planted": "Penalty on charges",
+      "reason": "The difference, ₹0.18, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0139, seed 7",
+      "planted": "Day-count mismatch",
+      "reason": "The difference, ₹0.79, is within the ₹1.00 tolerance."
+    },
+    {
+      "case": "LN-0057, seed 7",
+      "planted": "Day-count mismatch",
+      "reason": "The difference, ₹0.58, is within the ₹1.00 tolerance."
+    }
+  ]
+}

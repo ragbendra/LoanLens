@@ -1,3 +1,4 @@
+import json
 from functools import lru_cache
 
 from django.conf import settings
@@ -18,6 +19,7 @@ from apps.web import health, loan_view
 from apps.web.forms import ProductForm, UploadForm
 from apps.web.sample import create_sample_run
 from apps.web.workspace import current_workspace
+from datagen.evaluate import RESULTS
 from engine import types
 from engine.compare import audit_loan
 
@@ -243,6 +245,13 @@ def product_list(request: HttpRequest) -> HttpResponse:
 @require_GET
 def method(request: HttpRequest) -> HttpResponse:
     return render(request, "web/method.html", {"rules": products.DEFAULT_RULES})
+
+
+@require_GET
+def accuracy(request: HttpRequest) -> HttpResponse:
+    """The committed results of `make evaluate`; a test keeps them current."""
+    results = json.loads(RESULTS.read_text(encoding="utf-8"))
+    return render(request, "web/accuracy.html", {"r": results})
 
 
 @require_GET
