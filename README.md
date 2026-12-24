@@ -1,135 +1,88 @@
 # LoanLens
 
-A QA tool for lenders. It recomputes a loan book, compares the result with what the lender’s system billed, and explains each difference.
+A QA tool for lenders. It recomputes a loan book independently, compares it with what the lender's
+system billed, and explains every difference before a borrower finds it.
 
-**Status:** in development. This is a learning and portfolio project, not a compliance-certified product. **Use synthetic data only.**
+A portfolio project. It uses synthetic data only and is not a compliance certification.
 
-## What works today
+## What it does
 
-### Calculation engine (pure Python, no Django imports)
-- Fixed-rate, reducing-balance EMI schedule. The last installment closes the loan at exactly 0.00.
-- Payment allocation in two orders: dues then charges, or charges first. Excess is held as an advance.
-- Late penalty on unpaid principal and interest, after a grace period, on a 365-day year.
-- One bounce fee for each bounced payment.
-- All money is `Decimal`, rounded half-up.
+1. Load the 200-loan sample with one click, or upload `loans.csv`, `payments.csv` and
+   `postings.csv`.
+2. Loans are audited in the background, one task each. One bad loan does not fail the run.
+3. The dashboard shows overcharged and undercharged totals, never netted.
+4. Each finding shows its arithmetic, the raw postings and, for knock-on errors, its root cause.
 
-### Findings
-Interest, penalty and bounce-fee charges are compared, and so are allocations when the postings file has allocation lines for the loan.
+It detects wrong interest rates, duplicate charges, penalties billed during grace, penalties on
+charges, 360-day penalty maths, misapplied payments and missing charges.
 
-| Finding | Meaning |
-|---|---|
-| Duplicate charge | The same charge was posted more often than expected |
-| Wrong interest rate | One other rate reproduces the billed interest |
-| Interest mismatch | Any other excess interest |
-| Penalty in grace period | A penalty was billed although no day counted |
-| Penalty on charges | The penalty base wrongly included charges |
-| Day-count mismatch | The penalty follows a different day count |
-| Penalty mismatch | Any other excess penalty |
-| Misallocation | A payment was applied to the wrong dues |
-| Missing charge | The lender billed nothing, or too little |
-| Unexplained | A difference no other rule accounts for |
+## How it fits together
 
-Each finding shows expected, billed, difference, severity and a plain-English explanation.
+```mermaid
+flowchart LR
+    B[Browser or API client] --> W[Django and DRF]
+    W --> P[(PostgreSQL)]
+    W --> R[(Redis)]
+    R --> C[Celery workers]
+    S[Celery beat] --> R
+    C --> E[engine: pure Python]
+    C --> P
+```
 
-### Audit runs
-- One Celery task per loan, with Redis as the broker.
-- A task delivered twice still gives one result per loan.
-- One failing loan is recorded and does not stop the run.
-- Stuck runs are re-dispatched, and marked failed after three attempts.
-- Run progress is shown on screen while loans are processed.
-
-### Web app
-- **Sample book:** 200 generated loans with planted errors, audited in one click.
-- **Upload:** three CSV files with all-or-nothing validation that reports file, row, column and reason. Limits: 2 MB per file, 500 loans, 20,000 rows.
-- **Dashboard:** overcharged, undercharged and misallocated totals, a breakdown by finding type, and filters.
-- **Loan and finding views:** the schedule and the working behind each difference.
-- **Review:** mark a finding confirmed, false positive or explained, and add a note.
-- **Export:** findings as CSV, protected against spreadsheet formula injection.
-- **Loan products:** versioned rules (penal rate, grace days, bounce fee, allocation order). Old runs keep their version.
-- **Method page:** how the numbers are computed and what the tool cannot tell you.
-
-There are no accounts. Each browser session gets its own workspace for 24 hours, after which it is deleted with its data. Uploaded files are not kept; the parsed rows are.
+`engine/` has no Django, database, clock or network access, and a test enforces it.
 
 ## Run it
 
-You need Docker with Compose.
+You need Docker with Compose v2.
 
-```bash
-git clone https://github.com/ragbendra/LoanLens.git
-cd LoanLens
-make up        # or: docker compose up --build -d --wait
+```sh
+docker compose up --build -d     # or: make up
 ```
 
-Open http://localhost:8000 and try the sample book. Stop with `make down`. Compose starts the web app, a worker, the scheduler, PostgreSQL and Redis. The default settings are for local development only.
+Then open <http://localhost:8000>. API docs are at <http://localhost:8000/api/v1/docs/>.
 
-| Command | Does |
-|---|---|
-| `make test` | Tests with coverage |
-| `make lint` | Ruff lint and format check |
-| `make typecheck` | mypy |
-| `make check` | All checks |
+| Task | With make | Without make |
+|---|---|---|
+| Tests | `make test` | `docker compose run --rm --build web pytest --cov` |
+| All checks | `make check` | see the `Makefile` |
+| Refresh accuracy figures | `make evaluate` | `docker compose run --rm --build web python -m datagen.evaluate` |
+| Stop | `make down` | `docker compose down` |
 
-## Try your own files
+Generate your own files with `python -m datagen --loans 200 --seed 42 --error-rate 0.3`.
 
-Save these three files, upload them and set the as-of date to `2026-02-28`.
+To put it online, see [docs/deploy.md](docs/deploy.md).
 
-`loans.csv`
-```csv
-loan_id,product_code,principal,annual_rate,tenure_months,disbursement_date,first_due_date
-L001,PL-24,120000.00,24,12,2026-01-05,2026-02-05
-```
+## Accuracy
 
-`payments.csv`
-```csv
-payment_ref,loan_id,value_date,amount,status
-P001,L001,2026-02-07,11347.15,SUCCESS
-```
+Measured on three synthetic books of 200 loans with planted errors:
 
-`postings.csv`
-```csv
-posting_ref,loan_id,posting_date,type,installment_no,amount,payment_ref,reverses_ref
-T001,L001,2026-02-05,INTEREST_CHARGE,1,2400.00,,
-T002,L001,2026-02-07,PENAL_CHARGE,1,35.00,,
-```
+| Recall | Precision | Classification | False alarms on clean books |
+|---|---|---|---|
+| 92.8% | 100% | 97.0% | 0 |
 
-Expected result: one **Penalty in grace period** finding, overcharged by ₹35.00. The built-in product `PL-24` has a 24% penal rate, 3 grace days and a ₹500 bounce fee.
+Every undetected error was within the ₹1.00 tolerance. The generator and the auditor share
+assumptions, so these figures partly show that the code agrees with itself. The hand-written
+golden cases and ten loans with two interacting errors are the checks against that.
 
-## Generate test data
+## Two hard decisions
 
-```bash
-python -m datagen --loans 200 --seed 42 --error-rate 0.3 --out sample
-```
+**Telling a cause from its effects.** One misapplied payment changes later penalties and
+allocations, which first showed up as dozens of separate "errors". The engine now replays the
+lender's mistake: any difference that disappears once it makes the same mistake is filed under
+that root cause.
 
-This writes the three CSV files and `ground_truth.csv`, which lists the planted errors.
+**Surviving duplicate and crashed tasks.** Celery can deliver a task twice. Rather than hoping it
+does not, each loan's result is unique in the database and its findings are replaced inside one
+transaction, under a lock on the run. A reaper re-sends loans from runs that stop making progress.
 
-## Project layout
+## What it cannot do
 
-```
-engine/          calculation and classification, pure Python
-apps/ingestion/  CSV reading and validation
-apps/audits/     runs, loans and Celery tasks
-apps/findings/   findings, review, summary and export
-apps/products/   workspaces and versioned loan rules
-apps/web/        views and templates
-datagen/         synthetic loan books with planted errors
-config/          Django and Celery settings
-tests/           unit, golden, property, task, integration
-```
+- Fixed-rate monthly loans only: no floating rates, prepayment, restructuring, moratorium or GST.
+- A wrong rate that shows on only one instalment is reported as an interest mismatch.
+- Differences within the tolerance are not reported.
 
-## Current limitations
+## Measured performance
 
-- Knock-on errors are not yet linked to their root cause, so each is listed separately.
-- Detection accuracy has not been measured against the generator’s ground truth.
-- There is no REST API.
-- Floating rates, prepayment, restructuring, moratoriums and tax are not modelled.
-- There is no live demo yet.
-
-## Roadmap
-
-- Root-cause linking and accuracy evaluation
-- REST API and security hardening
-- Deployment
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+On a development container, not a production host: the 200-loan sample reached its dashboard in
+about 9 seconds, the dashboard responded in about 60 ms, and a 500-loan upload was audited in
+about 18 seconds with no failed loans.

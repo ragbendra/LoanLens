@@ -606,6 +606,12 @@ Keep this updated. It is your interview preparation.
 | 15 | Severity from each finding's own difference | Total per loan | One small error should not inherit another's severity | |
 | 16 | Ignore penalties billed after as-of; apply reversals whenever made | Filter everything by date | Avoids flagging days not audited or errors already corrected | |
 | 17 | Allocation postings must name a payment on the same loan; a reversal must match its target's loan and amount | Accept as given | A partial reversal would silently cancel the whole posting | |
+| 18 | Dashboard bars in plain HTML and CSS | Chart.js | Two simple bar lists need no script and follow the theme | Richer charts are needed |
+| 19 | Validate uploads inside the request | A validate_run task | Errors show at once; 500 loans take about a second | Uploads grow much larger |
+| 20 | Fixed-window rate limit in Redis, open on failure | A rate limit package; fail closed | Small, and a counter outage should not stop a demo | Real abuse appears |
+| 21 | One server with Caddy and WhiteNoise | A platform with separate services | Web, worker and beat stay always on at low cost | Traffic needs more than one server |
+| 22 | A wrong rate needs two interest lines | Guess from one line | One line cannot be told from a one-off mistake |  |
+| 23 | No Playwright test for now | Add one in CI | Owner's choice; screens are covered by integration tests | The demo flow breaks unnoticed |
 
 Add your own: penal day boundaries, allocation default, advance handling.
 
