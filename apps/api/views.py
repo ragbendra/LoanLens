@@ -11,6 +11,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serial
 from rest_framework import serializers as fields
 from rest_framework import status
 from rest_framework.decorators import api_view
+from rest_framework.exceptions import Throttled
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
@@ -28,11 +29,18 @@ from apps.findings.models import Finding
 from apps.products import services as products
 from apps.web import health
 from apps.web.forms import ProductForm, UploadForm
+from apps.web.ratelimit import seconds_to_wait
 from apps.web.sample import create_sample_run
 from apps.web.workspace import current_workspace
 from engine.compare import DEFAULT_TOLERANCE
 
 RUN = serializers.RunSerializer
+
+
+def _limit(scope: str, request: Request) -> None:
+    wait = seconds_to_wait(scope, request._request)
+    if wait is not None:
+        raise Throttled(wait)
 
 
 def _run(request: Request, run_id: int) -> AuditRun:
@@ -56,6 +64,7 @@ class Runs(APIView):
 
     @extend_schema(request=serializers.UploadSerializer, responses={201: RUN})
     def post(self, request: Request) -> Response:
+        _limit("upload", request)
         data = {
             "as_of": timezone.localdate().isoformat(),
             "tolerance": str(DEFAULT_TOLERANCE),
@@ -83,6 +92,7 @@ class Runs(APIView):
 @extend_schema(request=None, responses={201: RUN})
 @api_view(["POST"])
 def sample_run(request: Request) -> Response:
+    _limit("start", request)
     run = create_sample_run(current_workspace(request._request))
     return Response(RUN(run).data, status=status.HTTP_201_CREATED)
 
@@ -97,6 +107,7 @@ def run_detail(request: Request, run_id: int) -> Response:
 @api_view(["POST"])
 def start(request: Request, run_id: int) -> Response:
     run = _run(request, run_id)
+    _limit("start", request)
     try:
         run = services.start_run(run.pk)
     except IllegalTransition:

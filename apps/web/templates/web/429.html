@@ -1,0 +1,9 @@
+{% extends "web/base.html" %}
+{% block title %}LoanLens: please wait{% endblock %}
+{% block content %}
+<section class="panel flex flex-col items-center gap-3 px-4 py-12 text-center">
+  <h1 class="title">Too many audits from here</h1>
+  <p class="max-w-md text-muted">This public demo limits how often runs can be started. Try again in about {{ minutes }} minute{{ minutes|pluralize }}.</p>
+  <a class="btn" href="{% url 'landing' %}">Back to the start</a>
+</section>
+{% endblock %}

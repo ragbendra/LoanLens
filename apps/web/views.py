@@ -17,6 +17,7 @@ from apps.ingestion import book
 from apps.products import services as products
 from apps.web import health, loan_view
 from apps.web.forms import ProductForm, UploadForm
+from apps.web.ratelimit import limited
 from apps.web.sample import create_sample_run
 from apps.web.workspace import current_workspace
 from datagen.evaluate import RESULTS
@@ -65,6 +66,7 @@ def landing(request: HttpRequest) -> HttpResponse:
 
 
 @require_POST
+@limited("start")
 def sample_run(request: HttpRequest) -> HttpResponse:
     run = create_sample_run(current_workspace(request))
     services.start_run(run.pk)
@@ -72,6 +74,7 @@ def sample_run(request: HttpRequest) -> HttpResponse:
 
 
 @require_http_methods(["GET", "POST"])
+@limited("upload")
 def upload(request: HttpRequest) -> HttpResponse:
     """Files are parsed into a run and forgotten; only the parsed rows are stored."""
     is_htmx = request.headers.get("HX-Request") == "true"
