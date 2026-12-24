@@ -32,12 +32,12 @@ server's public IP.
 
 ```sh
 curl -fsSL https://get.docker.com | sudo sh
-git clone <your repository URL> loanlens && cd loanlens
+git clone https://github.com/ragbendra/LoanLens.git && cd LoanLens
 cat > .env <<END
 DOMAIN=your-name.example.org
 SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n=+/')
 POSTGRES_PASSWORD=$(openssl rand -base64 24 | tr -d '\n=+/')
-REPO_URL=<your repository URL>
+REPO_URL=https://github.com/ragbendra/LoanLens
 END
 sudo docker compose -f docker-compose.prod.yml up -d --build
 ```
