@@ -14,7 +14,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HYPOTHESIS_STORAGE_DIRECTORY=/tmp/hypothesis \
     MYPY_CACHE_DIR=/tmp/mypy \
     RUFF_CACHE_DIR=/tmp/ruff \
-    ASSETS_DIR=/opt/assets
+    ASSETS_DIR=/opt/assets \
+    STATIC_ROOT=/opt/static \
+    STATICFILES_BACKEND=whitenoise.storage.CompressedManifestStaticFilesStorage
 
 WORKDIR /app
 COPY requirements.txt requirements-dev.txt ./
@@ -22,7 +24,9 @@ RUN pip install --no-cache-dir -r requirements-dev.txt
 COPY . .
 COPY --from=assets /build/assets/dist /opt/assets
 
+RUN SECRET_KEY=build-only python manage.py collectstatic --noinput
+
 RUN useradd --create-home app
 USER app
 
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]
+CMD ["sh", "-c", "exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 2 --timeout 60"]

@@ -1,0 +1,7 @@
+{$DOMAIN} {
+	# Three files of 2 MB each, plus form overhead.
+	request_body {
+		max_size 7MB
+	}
+	reverse_proxy web:8000
+}

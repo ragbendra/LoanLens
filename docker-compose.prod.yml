@@ -1,0 +1,83 @@
+# Production: one server running everything behind Caddy, which gets the HTTPS certificate.
+# Needs a .env with DOMAIN, SECRET_KEY and POSTGRES_PASSWORD (see docs/deploy.md).
+x-app: &app
+  build: .
+  image: loanlens
+  restart: unless-stopped
+  environment: &env
+    SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+    ALLOWED_HOSTS: ${DOMAIN:?set DOMAIN}
+    CSRF_TRUSTED_ORIGINS: https://${DOMAIN}
+    HTTPS_ONLY: "1"
+    TRUSTED_PROXY_HOPS: "1"
+    REPO_URL: ${REPO_URL:-}
+    POSTGRES_HOST: db
+    POSTGRES_DB: loanlens
+    POSTGRES_USER: loanlens
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    REDIS_URL: redis://redis:6379/0
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+services:
+  migrate:
+    <<: *app
+    restart: "no"
+    command: python manage.py migrate --noinput
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+
+  worker:
+    <<: *app
+    command: celery -A config worker --loglevel=info --concurrency=2
+
+  beat:
+    <<: *app
+    command: celery -A config beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - web
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: loanlens
+      POSTGRES_USER: loanlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loanlens -d loanlens"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  caddy_data:
