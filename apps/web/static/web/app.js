@@ -59,9 +59,24 @@
     if (error) error.hidden = true;
   });
   ["htmx:sendError", "htmx:responseError"].forEach(function (type) {
-    document.addEventListener(type, function () {
+    document.addEventListener(type, function (event) {
       var error = document.getElementById("request-error");
-      if (error) error.hidden = false;
+      if (!error) return;
+      var status = event.detail.xhr && event.detail.xhr.status;
+      error.textContent = status === 429
+        ? "Too many audits from here. Wait a while, then try again."
+        : "That did not work. Check your connection and try again. If you were uploading a file " +
+          "that you have edited since choosing it, choose it again.";
+      error.hidden = false;
+      error.scrollIntoView({ block: "nearest" });
+    });
+  });
+
+  // A thin bar while something the visitor asked for is loading. Progress polling is silent.
+  ["htmx:beforeRequest", "htmx:afterRequest"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      if (event.target.id === "progress") return;
+      root.classList.toggle("loading", type === "htmx:beforeRequest");
     });
   });
   document.addEventListener("htmx:afterSwap", function (event) {

@@ -35,6 +35,12 @@
   .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-sm border px-2 py-1 text-xs font-medium; }
 }
 
+.loading body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: 3px; z-index: 50;
+  background: var(--accent); animation: pulse 1s ease-in-out infinite alternate;
+}
+@keyframes pulse { from { opacity: 0.25; } to { opacity: 1; } }
+
 /* No errors to show: leave no gap between steps 2 and 3. */
 #feedback:not(:has(*)) { display: none; }
 
