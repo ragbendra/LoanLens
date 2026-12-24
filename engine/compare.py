@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from engine.allocation import allocate
 from engine.classifiers import CLASSIFIERS
+from engine.linking import ALLOCATION_TYPES, link_consequences
 from engine.money import ZERO
 from engine.schedule import build_schedule
 from engine.types import (
@@ -32,12 +33,6 @@ CHARGE_TYPES = {
     Component.PENAL: PostingType.PENAL_CHARGE,
     Component.FEE: PostingType.BOUNCE_FEE,
 }
-ALLOCATION_TYPES = {
-    PostingType.ALLOC_INTEREST: Component.INTEREST,
-    PostingType.ALLOC_PRINCIPAL: Component.PRINCIPAL,
-    PostingType.ALLOC_PENAL: Component.PENAL,
-    PostingType.ALLOC_FEE: Component.FEE,
-}
 _SEVERITY_RANK = (Severity.LOW, Severity.MEDIUM, Severity.HIGH)
 
 
@@ -59,7 +54,20 @@ def audit_loan(
     payments = tuple(payments)
     schedule = build_schedule(terms)
     ledger = allocate(schedule, payments, rules, as_of)
-    findings = compare(terms, rules, schedule, ledger, payments, postings, as_of, tolerance)
+
+    def recompare(other: Schedule, other_ledger: Ledger) -> tuple[Finding, ...]:
+        return compare(terms, rules, other, other_ledger, payments, postings, as_of, tolerance)
+
+    findings = link_consequences(
+        terms,
+        rules,
+        schedule,
+        payments,
+        live_postings(postings),
+        as_of,
+        recompare(schedule, ledger),
+        recompare,
+    )
     return LoanAudit(schedule, ledger, findings)
 
 
@@ -101,6 +109,11 @@ def compare(
         if billed.get((number, PostingType.INTEREST_CHARGE))
     }
     penalties = {p.installment_no: p for p in ledger.penalties}
+    bounced = frozenset(p.ref for p in payments if p.status is PaymentStatus.BOUNCED)
+    # A bounce fee can sit on an installment that is not due yet; it is still checked (PRD 6.4).
+    fee_numbers = {f.installment_no for f in ledger.fees} | {
+        number for number, kind in billed if kind is PostingType.BOUNCE_FEE and number is not None
+    }
 
     def classify(diff: Difference, posted: tuple[Decimal, ...], expected_count: int) -> Finding:
         number = diff.installment.number
@@ -114,6 +127,7 @@ def compare(
             expected_postings=expected_count,
             lender_interest=lender_interest,
             penalty=penalties.get(number),
+            bounced_refs=bounced,
         )
         classifier = next(c for c in CLASSIFIERS if c.matches(diff, context))
         return Finding(
@@ -131,9 +145,13 @@ def compare(
         )
 
     findings = []
-    for number, installment in due.items():
+    for installment in schedule.installments:
+        number = installment.number
+        is_due = number in due
+        if not is_due and number not in fee_numbers:
+            continue
         fees = [f for f in ledger.fees if f.installment_no == number]
-        penalty = penalties[number].amount
+        penalty = penalties[number].amount if is_due else ZERO
         # component to (expected amount, expected number of postings)
         expected = {
             Component.INTEREST: (installment.interest, int(installment.interest > 0)),
@@ -141,13 +159,17 @@ def compare(
             Component.FEE: (sum((f.amount for f in fees), ZERO), len(fees)),
         }
         for component, posting_type in CHARGE_TYPES.items():
+            if not is_due and component is not Component.FEE:
+                continue
             amount, count = expected[component]
             posted = tuple(billed.get((number, posting_type), ()))
             diff = Difference(installment, component, amount, sum(posted, ZERO))
             if abs(diff.amount) > tolerance:
                 findings.append(classify(diff, posted, count))
 
-    for diff, posted in _allocation_differences(schedule, ledger, payments, live, as_of):
+    for diff, posted in _allocation_differences(
+        schedule, ledger, payments, live, as_of, fee_numbers
+    ):
         if abs(diff.amount) > tolerance:
             findings.append(classify(diff, posted, 0))
     return tuple(findings)
@@ -159,6 +181,7 @@ def _allocation_differences(
     payments: Sequence[Payment],
     live: Sequence[Posting],
     as_of: date,
+    fee_numbers: set[int],
 ) -> list[tuple[Difference, tuple[Decimal, ...]]]:
     """Compared only when the lender exported allocation lines for this loan at all.
 
@@ -167,10 +190,9 @@ def _allocation_differences(
     lines = [p for p in live if p.type in ALLOCATION_TYPES]
     if not lines:
         return []
-    received = {
-        p.ref for p in payments if p.status is PaymentStatus.SUCCESS and p.value_date <= as_of
-    }
-    due = {i.number: i for i in schedule.installments if i.due_date <= as_of}
+    # Bounced payments are included: any money applied from one is a mistake.
+    seen = {p.ref for p in payments if p.value_date <= as_of}
+    installments = {i.number: i for i in schedule.installments}
 
     Key = tuple[str, int, Component]
     expected: defaultdict[Key, Decimal] = defaultdict(lambda: ZERO)
@@ -178,17 +200,22 @@ def _allocation_differences(
         expected[a.payment_ref, a.installment_no, a.component] += a.amount
     actual: defaultdict[Key, list[Decimal]] = defaultdict(list)
     for p in lines:
-        if p.payment_ref in received and p.installment_no is not None:
+        if p.payment_ref in seen and p.installment_no is not None:
             actual[p.payment_ref, p.installment_no, ALLOCATION_TYPES[p.type]].append(p.amount)
 
     result = []
     for key in sorted(expected.keys() | actual.keys()):
         ref, number, component = key
-        if number not in due:
+        is_due = installments[number].due_date <= as_of
+        if not is_due and not (component is Component.FEE and number in fee_numbers):
             continue
         posted = tuple(actual.get(key, ()))
         diff = Difference(
-            due[number], component, expected.get(key, ZERO), sum(posted, ZERO), payment_ref=ref
+            installments[number],
+            component,
+            expected.get(key, ZERO),
+            sum(posted, ZERO),
+            payment_ref=ref,
         )
         result.append((diff, posted))
     return result

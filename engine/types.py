@@ -248,6 +248,7 @@ class Context:
     expected_postings: int
     lender_interest: Mapping[int, Decimal]  # installment number to billed interest
     penalty: Penalty | None
+    bounced_refs: frozenset[str] = frozenset()
 
     @property
     def grace_days(self) -> int:
@@ -274,3 +275,5 @@ class Finding:
     def key(self) -> str:
         """Stable within one loan: identifies the unit that was compared (PRD 7.1)."""
         return f"{self.payment_ref or ''}/{self.installment_no}/{self.component}"
+
+    consequence_of: int | None = None  # index of the root finding that explains this one

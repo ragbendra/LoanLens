@@ -38,9 +38,10 @@ def ingest(
     postings_csv: bytes,
     as_of: date,
     tolerance: Decimal,
+    versions: dict[str, ProductVersion] | None = None,
 ) -> tuple[AuditRun, ValidationResult]:
     """Creates a run that ends READY or REJECTED. The files themselves are not kept."""
-    versions = latest_versions(workspace)
+    versions = versions or latest_versions(workspace)
     with transaction.atomic():
         run = AuditRun.objects.create(workspace=workspace, as_of=as_of, tolerance=tolerance)
         transition(run, RunStatus.VALIDATING)
@@ -224,7 +225,7 @@ def _save_result(run_id: int, loan_id: int, audit: LoanAudit | None, error: str)
 
 
 def _save_findings(result: LoanResult, audit: LoanAudit) -> None:
-    Finding.objects.bulk_create(
+    saved = Finding.objects.bulk_create(
         [
             Finding(
                 result=result,
@@ -241,6 +242,13 @@ def _save_findings(result: LoanResult, audit: LoanAudit) -> None:
             for f in audit.findings
         ]
     )
+    # Parents are set afterwards, once every finding has its primary key.
+    children = []
+    for row, found in zip(saved, audit.findings, strict=True):
+        if found.consequence_of is not None:
+            row.parent = saved[found.consequence_of]
+            children.append(row)
+    Finding.objects.bulk_update(children, ["parent"])
 
 
 def _record_progress(run: AuditRun) -> None:
