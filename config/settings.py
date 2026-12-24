@@ -18,6 +18,8 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.staticfiles",
+    "rest_framework",
+    "drf_spectacular",
     "apps.products",
     "apps.audits",
     "apps.findings",
@@ -86,6 +88,27 @@ LOGGING = {
 }
 
 REPO_URL = os.environ.get("REPO_URL", "")
+
+# No user accounts: a visitor is a session, and every write is CSRF-checked (apps/api/auth.py).
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.api.auth.AnonymousCsrf"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": [
+        "rest_framework.parsers.JSONParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "apps.api.errors.handle",
+    "UNAUTHENTICATED_USER": None,
+}
+SPECTACULAR_SETTINGS = {
+    "TITLE": "LoanLens API",
+    "VERSION": "1",
+    "DESCRIPTION": "Send the csrftoken cookie back in the X-CSRFToken header on every write. "
+    "Use synthetic data only.",
+    "SERVE_INCLUDE_SCHEMA": False,
+}
 
 LANGUAGE_CODE = "en-in"
 TIME_ZONE = "UTC"

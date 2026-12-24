@@ -1,3 +1,6 @@
 from django.urls import include, path
 
-urlpatterns = [path("", include("apps.web.urls"))]
+urlpatterns = [
+    path("api/v1/", include("apps.api.urls")),
+    path("", include("apps.web.urls")),
+]
