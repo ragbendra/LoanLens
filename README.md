@@ -7,6 +7,8 @@
 It recalculates every loan from scratch, compares the result with what the lender's system
 actually billed, and explains each difference in plain English with the arithmetic behind it.
 
+**Live demo:** <https://loanlens-f8ag.onrender.com/>
+
 > A portfolio project built on synthetic data. It is not a compliance certification.
 
 ![Audit dashboard showing overcharged and undercharged totals](docs/images/dashboard.png)
